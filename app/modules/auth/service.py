@@ -346,7 +346,9 @@ class AuthService:
             raise ValidationFailed(ErrorCode.NOT_A_PASSWORD_ACCOUNT)
         valid, _ = await verify_password_async(data.current_password, user.password_hash, release=self.session)
         if not valid:
-            raise Unauthorized(ErrorCode.INVALID_CREDENTIALS)
+            # The caller is already signed in as this user, so nothing about identity is
+            # revealed: say plainly that the current password is wrong (not the login wording).
+            raise Unauthorized(ErrorCode.CURRENT_PASSWORD_INCORRECT)
         same, _ = await verify_password_async(data.new_password, user.password_hash, release=self.session)
         if same:
             raise ValidationFailed(ErrorCode.SAME_PASSWORD)

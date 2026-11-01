@@ -192,7 +192,7 @@ Every successful sign-in returns a **TokenPair**:
 |---|---|
 | `POST /auth/logout {refresh_token}` | Ends this session. The access token is optional; if sent, it must belong to the same user. Always `204`. Call `POST /users/me/devices/unregister` first. |
 | `POST /auth/logout-all` | Ends all sessions of the user. |
-| `POST /auth/password/change {current_password, new_password}` | Phone accounts only. Ends all other sessions and returns a new TokenPair; store it. |
+| `POST /auth/password/change {current_password, new_password}` | Phone accounts only. Ends all other sessions and returns a new TokenPair; store it. A wrong current password is `401 CURRENT_PASSWORD_INCORRECT`. |
 | `GET /users/me`, `PATCH /users/me {name?, email?}` | |
 | `POST /users/me/phone {phone, current_password?}` | Phone accounts must send `current_password`. |
 | `DELETE /users/me {current_password?}` | Phone accounts must send `current_password`. Accounts with orders are anonymised instead of deleted. |
@@ -231,7 +231,8 @@ Every error, including validation errors and unexpected ones, has this shape:
 | 401 | `TOKEN_INVALID` | Malformed or tampered token, wrong token type, unknown or expired refresh token |
 | 401 | `TOKEN_EXPIRED` | Access token or signup token expired: refresh, or restart Google signup |
 | 401 | `TOKEN_REUSED` | An old refresh token was reused. All sessions from that login are ended, so log in again |
-| 401 | `INVALID_CREDENTIALS` | Wrong phone or password (also a wrong current password) |
+| 401 | `INVALID_CREDENTIALS` | Wrong phone or password at login (deliberately vague: it does not say which). Also a wrong `current_password` when confirming a phone change or deleting the account |
+| 401 | `CURRENT_PASSWORD_INCORRECT` | `POST /auth/password/change`: the current password is wrong (the caller is already signed in, so the message may say so plainly) |
 | 429 | `TOO_MANY_ATTEMPTS` | Too many failed logins; wait `Retry-After` seconds (`details.retry_after`) |
 | 403 | `ACCOUNT_DISABLED` | The account was deactivated by the store |
 | 401 / 404 | `USER_NOT_FOUND` | The token's user no longer exists (401), or an admin looked up an unknown user (404) |

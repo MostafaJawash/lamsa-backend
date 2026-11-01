@@ -26,7 +26,9 @@ async def test_change_password_wrong_current(client: AsyncClient) -> None:
     data = await register(client, 61)
     response = await change(client, data["access_token"], "Wrong-pass1", NEW_PASSWORD)
     assert response.status_code == 401
-    assert error_code(response) == "INVALID_CREDENTIALS"
+    assert error_code(response) == "CURRENT_PASSWORD_INCORRECT"
+    assert response.json()["error"]["message"] == "كلمة المرور الحالية غير صحيحة."
+    assert "الهاتف" not in response.json()["error"]["message"]
 
 
 async def test_change_password_must_differ_and_follow_rules(client: AsyncClient) -> None:

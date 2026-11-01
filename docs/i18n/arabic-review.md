@@ -44,7 +44,7 @@
 | شكراً لأنك تسوّقت من لمسة. | شكرًا لتسوّقك من لمسة. |
 | انلغى طلبك #{order_id} | أُلغي طلبك #{order_id} |
 | تواصل معنا إذا عندك أي سؤال. | تواصل معنا إذا كان لديك أي سؤال. |
-| {items_count} منتجات · {total} € · {delivery_method} | {_products_count(items_count)} · {total} € · {delivery_method} |
+| {items_count} منتجات · {total} € · {delivery_method} | {_products_count(items_count)} · {total} · {delivery_method} |
 | الزبون لغى الطلب #{order_id} | ألغى العميل الطلب #{order_id} |
 | بدون سبب. | من دون سبب. |
 | {_product(name, variant_label)}: باقي {stock} قطع | {_product(name, variant_label)}: تبقّى {_pieces_count(stock)} |
@@ -54,7 +54,7 @@
 | رجع للمخزون 🎉 | عاد إلى المخزون 🎉 |
 | {name} اللي بالمفضلة رجع متوفر. | يتوفر {name} الموجود في المفضلة من جديد. |
 | نزل السعر 🔥 | انخفض السعر 🔥 |
-| {name} اللي بالمفضلة صار بـ {price} €. | أصبح سعر {name} الموجود في المفضلة {price} €. |
+| {name} اللي بالمفضلة صار بـ {price} €. | أصبح سعر {name} الموجود في المفضلة {price} {currency}. |
 | {first_product} و{others} منتجات تانية ناطرينك بالسلة. | {first_product} و{_other_products_count(others)} بانتظارك في السلة. |
 | {first_product} ناطرك بالسلة. | {first_product} بانتظارك في السلة. |
 | سلتك ناطرتك 🛍️ | سلتك بانتظارك 🛍️ |

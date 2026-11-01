@@ -32,6 +32,7 @@ class ErrorCode(StrEnum):
     SAME_PASSWORD = "SAME_PASSWORD"
     NOT_A_PASSWORD_ACCOUNT = "NOT_A_PASSWORD_ACCOUNT"
     CURRENT_PASSWORD_REQUIRED = "CURRENT_PASSWORD_REQUIRED"
+    CURRENT_PASSWORD_INCORRECT = "CURRENT_PASSWORD_INCORRECT"
 
     # Addresses
     ADDRESS_NOT_FOUND = "ADDRESS_NOT_FOUND"
@@ -145,6 +146,7 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.SAME_PASSWORD: "كلمة المرور الجديدة يجب أن تختلف عن الحالية.",
     ErrorCode.NOT_A_PASSWORD_ACCOUNT: "هذا الحساب يستخدم تسجيل الدخول عبر Google ولا يملك كلمة مرور.",
     ErrorCode.CURRENT_PASSWORD_REQUIRED: "أدخل كلمة المرور الحالية للتأكيد.",
+    ErrorCode.CURRENT_PASSWORD_INCORRECT: "كلمة المرور الحالية غير صحيحة.",
     ErrorCode.ADDRESS_NOT_FOUND: "العنوان غير موجود.",
     ErrorCode.ADDRESS_LIMIT_REACHED: "وصلت إلى الحد الأقصى من العناوين (10).",
     ErrorCode.CANNOT_MODIFY_SELF: "لا يمكنك إيقاف حسابك أو إزالة صلاحية الإدارة عن نفسك.",
