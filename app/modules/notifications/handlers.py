@@ -43,6 +43,7 @@ from app.shared.events import (
     subscribe,
     unsubscribe,
 )
+from app.shared.enums import Currency
 from app.shared.money import format_money
 
 logger = logging.getLogger(__name__)
@@ -163,7 +164,7 @@ async def _favorite_alert(product_id: int, kind: NotificationType, settings: Not
     since = now - timedelta(days=settings.favorite_alert_cooldown_days)
     rows = (
         await session.execute(
-            select(Favorite.user_id, Product.name, Product.slug, Product.price_from)
+            select(Favorite.user_id, Product.name, Product.slug, Product.price_from, Product.currency)
             .join(Product, Product.id == Favorite.product_id)
             .join(User, User.id == Favorite.user_id)
             .where(
@@ -188,7 +189,7 @@ async def _favorite_alert(product_id: int, kind: NotificationType, settings: Not
     if kind == NotificationType.favorite_back_in_stock:
         text = templates.favorite_back_in_stock(name)
     else:
-        text = templates.favorite_price_drop(name, format_money(price))
+        text = templates.favorite_price_drop(name, format_money(price), Currency(rows[0].currency).value)
     link = Link(LinkType.product, slug)
     drafts = [Draft(kind, text, r.user_id, link=link) for r in rows]
     await add_drafts(session, drafts, settings=settings)

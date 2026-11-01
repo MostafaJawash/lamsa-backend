@@ -178,7 +178,7 @@ async def test_price_drop_threshold_and_sale_start(
     # 7.95 -> 7.00: about 12 %, an alert with the new price.
     ok(await client.patch(f"{ADMIN}/products/{cream['id']}", json={"sale_price": "7.00"}, headers=admin_headers))
     drops = await rows(db_session, Notification.type == "favorite_price_drop")
-    assert [(n.user_id, n.link_value) for n in drops] == [(fan, cream["slug"])] and "7.00" in drops[0].body
+    assert [(n.user_id, n.link_value) for n in drops] == [(fan, cream["slug"])] and "7.00 SYP" in drops[0].body and "€" not in drops[0].body
     # Perfume starts a sale (20.00 -> 19.50 is only 2.5 %, but a sale start always counts).
     p50 = shop["p50"]
     ok(await client.patch(f"{ADMIN}/products/{perfume['id']}/variants/{p50['id']}", json={"sale_price": "19.50"}, headers=admin_headers))

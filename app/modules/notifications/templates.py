@@ -86,7 +86,7 @@ def order_cancelled_by_store(order_id: int, reason: str | None) -> Text:
 
 
 def admin_new_order(order_id: int, items_count: int, total: str, delivery_method: str) -> Text:
-    return Text(f"طلب جديد #{order_id}", f"{_products_count(items_count)} · {total} € · {delivery_method}").clipped()
+    return Text(f"طلب جديد #{order_id}", f"{_products_count(items_count)} · {total} · {delivery_method}").clipped()
 
 
 def admin_customer_cancelled(order_id: int, reason: str | None) -> Text:
@@ -108,8 +108,8 @@ def favorite_back_in_stock(name: str) -> Text:
     return Text("عاد إلى المخزون 🎉", f"يتوفر {name} الموجود في المفضلة من جديد.").clipped()
 
 
-def favorite_price_drop(name: str, price: str) -> Text:
-    return Text("انخفض السعر 🔥", f"أصبح سعر {name} الموجود في المفضلة {price} €.").clipped()
+def favorite_price_drop(name: str, price: str, currency: str) -> Text:
+    return Text("انخفض السعر 🔥", f"أصبح سعر {name} الموجود في المفضلة {price} {currency}.").clipped()
 
 
 def cart_reminder(first_product: str, others: int) -> Text:

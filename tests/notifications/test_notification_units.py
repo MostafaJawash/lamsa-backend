@@ -44,6 +44,9 @@ def test_admin_texts() -> None:
     new = templates.admin_new_order(7, 3, "24.00", "استلام من المتجر")
     assert new.title == "طلب جديد #7"
     assert "3" in new.body and "24.00" in new.body and "استلام من المتجر" in new.body
+    assert "€" not in new.body
+    drop = templates.favorite_price_drop("Cream", "7.00", "USD")
+    assert "7.00 USD" in drop.body and "€" not in drop.body
     assert templates.admin_customer_cancelled(7, None).title == "ألغى العميل الطلب #7"
     assert templates.admin_stock_low("Lipstick", "أحمر", 2).title == "Lipstick (أحمر): تبقّى قطعتان"
     assert templates.admin_stock_low("Cream", None, 1).title == "Cream: تبقّى قطعة واحدة"
