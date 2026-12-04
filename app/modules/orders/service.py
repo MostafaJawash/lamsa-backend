@@ -163,11 +163,16 @@ async def cancel_order(
     previous = order.status
     order.status = OrderStatus.cancelled
     order.cancel_reason = reason
+    now = clock.utcnow()
     session.add(OrderStatusHistory(
         order_id=order.id, from_status=previous, to_status=OrderStatus.cancelled, changed_by_user_id=actor_id,
-        note=reason, created_at=clock.utcnow(),
+        note=reason, created_at=now,
     ))
-    events.add(OrderCancelled(order_id=order.id, user_id=order.user_id, by=by, stock_restored=restore_stock, reason=reason))
+    events.add(OrderCancelled(
+        order_id=order.id, user_id=order.user_id, by=by, stock_restored=restore_stock, reason=reason,
+        from_status=previous.value, changed_by_user_id=actor_id,
+        is_pickup=order.shipping_address is None, occurred_at=now,
+    ))
 
 
 # ============================================================================== customer
@@ -326,7 +331,7 @@ class OrderService:
             order_id=order.id, user_id=self.user_id,
             total="، ".join(f"{format_money(amount)} {currency.value}" for currency, amount in actual.items()),
             items_count=sum(i.quantity for i in items), delivery_method_name=method.name,
-            is_pickup=address is None,
+            is_pickup=address is None, customer_name=self.user_name, occurred_at=now,
         ))
         for event in low_stock:
             self.events.add(event)
@@ -510,13 +515,14 @@ class AdminOrderService:
         order.status = to_status
         if to_status == OrderStatus.delivered:
             order.payment_status = PaymentStatus.paid
+        now = clock.utcnow()
         self.session.add(OrderStatusHistory(
             order_id=order.id, from_status=previous, to_status=to_status, changed_by_user_id=self.admin_id,
-            note=_blank_to_none(note), created_at=clock.utcnow(),
+            note=_blank_to_none(note), created_at=now,
         ))
         self.events.add(OrderStatusChanged(order_id=order.id, user_id=order.user_id, from_status=previous.value,
                                            to_status=to_status.value, changed_by_user_id=self.admin_id,
-                                           is_pickup=is_pickup(order)))
+                                           is_pickup=is_pickup(order), occurred_at=now))
         await commit_and_publish(self.session, self.events)
         return await self.get(order_id)
 

@@ -17,6 +17,7 @@ from app.modules.notifications.router import admin_router as admin_notifications
 from app.modules.notifications.router import preferences_router as notification_preferences_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.orders.router import router as orders_router
+from app.modules.realtime.router import router as realtime_router
 from app.modules.products.admin_router import router as admin_products_router
 from app.modules.products.router import router as products_router
 from app.modules.settings.router import admin_router as admin_settings_router
@@ -38,6 +39,7 @@ api_router.include_router(cart_router)
 api_router.include_router(favorites_router)
 api_router.include_router(orders_router)
 api_router.include_router(notifications_router)
+api_router.include_router(realtime_router)
 api_router.include_router(banners_router)
 api_router.include_router(admin_router)
 api_router.include_router(admin_categories_router)

@@ -89,6 +89,8 @@ from app.integrations.firebase import push  # noqa: E402
 from app.integrations.firebase.push import PushMessage, PushResult  # noqa: E402
 from app.integrations.google.auth import GoogleIdentity  # noqa: E402
 from app.modules.notifications import runtime as notification_runtime  # noqa: E402
+from app.modules.realtime.backend import MemoryRealtimeBackend  # noqa: E402
+from app.modules.realtime.hub import RealtimeHub, set_hub  # noqa: E402
 from app.main import app  # noqa: E402
 from app.modules.users.enums import UserRole  # noqa: E402
 from app.modules.users.models import User  # noqa: E402
@@ -214,6 +216,16 @@ def memory_cache() -> Iterator[Cache]:
     set_cache(None)
     local_cache.clear()
     security.reset_hash_limiter()
+
+
+@pytest.fixture(autouse=True)
+def realtime_hub() -> Iterator[RealtimeHub]:
+    """Every test gets its own realtime hub over an in-memory backend: no test ever needs
+    Valkey for tickets or pub/sub, and connections never leak between tests."""
+    hub = RealtimeHub(MemoryRealtimeBackend(), "lamsa-test:")
+    set_hub(hub)
+    yield hub
+    set_hub(None)
 
 
 async def bump_catalog() -> None:

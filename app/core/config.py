@@ -72,6 +72,18 @@ class Settings(BaseSettings):
     # load (measured in the load test). A dead server still fails at once (connection refused).
     CACHE_TIMEOUT_MS: int = 1000
 
+    # Realtime (WebSocket) order updates. Tickets and the pub/sub channel live in the cache
+    # server (Valkey) so every API worker sees them; CACHE_ENABLED=false uses an in-process
+    # backend (single process only).
+    REALTIME_ENABLED: bool = True
+    REALTIME_TICKET_TTL_SECONDS: int = Field(default=30, ge=5, le=300)
+    REALTIME_TICKETS_PER_MINUTE: int = Field(default=20, ge=1)  # per user
+    REALTIME_MAX_CONNECTION_SECONDS: int = Field(default=900, ge=30)  # = ACCESS_TOKEN_MINUTES
+    REALTIME_MAX_CONNECTIONS_PER_USER: int = Field(default=5, ge=1)
+    REALTIME_PING_SECONDS: int = Field(default=25, ge=1)
+    REALTIME_QUEUE_SIZE: int = Field(default=100, ge=1)  # per connection; overflow closes it (1013)
+    REALTIME_PUBLISH_TIMEOUT_MS: int = Field(default=1000, ge=50)
+
     # Password hashing under load: at most this many hash/verify operations at once per process.
     PASSWORD_HASH_CONCURRENCY: int = Field(default_factory=lambda: os.cpu_count() or 2, ge=1)
     PASSWORD_HASH_QUEUE_TIMEOUT: float = 5.0  # seconds waiting for a slot before 503 SERVICE_BUSY

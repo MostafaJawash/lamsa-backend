@@ -16,6 +16,8 @@ from app.core.middleware import RequestContextMiddleware, instrument_engine
 from app.db.session import engine
 from app.integrations.storage import get_storage
 from app.modules.notifications import handlers as notification_handlers
+from app.modules.realtime import handlers as realtime_handlers
+from app.modules.realtime.hub import start_realtime, stop_realtime
 from app.shared import catalog_cache
 from app.shared.dependencies.request import client_ip_policy
 from app.workers.runner import Worker
@@ -40,6 +42,7 @@ async def lifespan(app: FastAPI):
     # Connect the cache (best effort) and bump the catalog version: a fresh deploy never serves
     # entries written by the previous code.
     await start_cache()
+    await start_realtime()
     worker: Worker | None = None
     worker_task: asyncio.Task[None] | None = None
     if settings.run_worker_in_app:
@@ -50,6 +53,7 @@ async def lifespan(app: FastAPI):
     if worker is not None and worker_task is not None:
         worker.stop()
         await worker_task
+    await stop_realtime()
     await stop_cache()
     await engine.dispose()
 
@@ -58,6 +62,7 @@ app = FastAPI(title=settings.APP_NAME, lifespan=lifespan)
 
 # Domain events -> notification rows, and catalog cache invalidation (after each commit).
 notification_handlers.register()
+realtime_handlers.register()
 catalog_cache.register()
 instrument_engine(engine.sync_engine)
 

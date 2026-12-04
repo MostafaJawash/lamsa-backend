@@ -15,6 +15,7 @@ the request. Push notifications are created by handlers in app.modules.notificat
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
@@ -42,6 +43,8 @@ class OrderPlaced(DomainEvent):
     items_count: int = 0
     delivery_method_name: str = ""
     is_pickup: bool = False
+    customer_name: str = ""
+    occurred_at: datetime | None = None  # naive UTC, same value as the order's created_at
 
 
 @dataclass(frozen=True)
@@ -52,6 +55,7 @@ class OrderStatusChanged(DomainEvent):
     to_status: str
     changed_by_user_id: int | None
     is_pickup: bool = False
+    occurred_at: datetime | None = None  # naive UTC, same value as the history row
 
 
 @dataclass(frozen=True)
@@ -61,6 +65,10 @@ class OrderCancelled(DomainEvent):
     by: str  # "customer" | "admin"
     stock_restored: bool
     reason: str | None = None
+    from_status: str | None = None
+    changed_by_user_id: int | None = None
+    is_pickup: bool = False
+    occurred_at: datetime | None = None  # naive UTC, same value as the history row
 
 
 @dataclass(frozen=True)

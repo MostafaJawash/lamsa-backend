@@ -60,6 +60,7 @@ FLUSH PRIVILEGES;
 | `TRUSTED_PROXY_IPS` | empty | comma-separated IPs/CIDRs (v4 or v6) of **our** proxies: Nginx and the website server. `X-Forwarded-For` is read only from these peers (see *Client IP behind proxies*). Empty: trust nobody, use the socket address. Invalid entries stop the app at startup. Local development with the website: `127.0.0.1,::1` |
 | `TRUST_PROXY_HEADERS` | `false` | **deprecated**, removed in the next release. With `TRUSTED_PROXY_IPS` empty, `true` keeps the old behaviour (first `X-Forwarded-For` entry from any peer) and logs a warning |
 | `CACHE_ENABLED`, `CACHE_URL`, `CACHE_KEY_PREFIX`, `CACHE_TIMEOUT_MS` | `true`, `redis://127.0.0.1:6379/0`, `lamsa:`, `1000` | Valkey cache (see *Performance*) |
+| `REALTIME_ENABLED`, `REALTIME_TICKET_TTL_SECONDS`, `REALTIME_TICKETS_PER_MINUTE`, `REALTIME_MAX_CONNECTION_SECONDS`, `REALTIME_MAX_CONNECTIONS_PER_USER`, `REALTIME_PING_SECONDS`, `REALTIME_QUEUE_SIZE`, `REALTIME_PUBLISH_TIMEOUT_MS` | `true`, `30`, `20`, `900`, `5`, `25`, `100`, `1000` | Realtime order updates (see *Realtime order updates*) |
 | `PASSWORD_HASH_CONCURRENCY`, `PASSWORD_HASH_QUEUE_TIMEOUT` | cores, `5` | hashes at once per process; seconds to wait before 503 SERVICE_BUSY |
 | `DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, `DB_POOL_TIMEOUT`, `DB_POOL_RECYCLE` | `10`, `10`, `5`, `3600` | database pool per process (see *Production tuning*) |
 | `SLOW_QUERY_MS`, `SLOW_REQUEST_MS` | `200`, `1000` | slow-query and slow-request warnings |
@@ -681,6 +682,37 @@ Every push has a `notification` (title and body) and this `data`. All values are
   A new banner goes to the end of the order.
 - `PATCH /admin/banners/{id}` takes JSON; `null` clears `subtitle`, `starts_at` and `ends_at`. `PUT /admin/banners/{id}/image` replaces the image, and `DELETE /admin/banners/{id}` deletes the banner. Old image files are removed only after the database change is committed.
 - `PUT /admin/banners/order {banner_ids}` must list every banner exactly once, or it returns `422 BANNER_ORDER_MISMATCH`.
+
+## Realtime order updates
+
+Every order status change is pushed over a WebSocket, with no polling: to **all connected admins**, and to **the customer who owns the order** (only). Events are signals plus the minimum state to update a screen; **there are no amounts or currencies, phone numbers, addresses, notes or cancel reasons in any payload**. Read those from the REST endpoints (`GET /orders/{id}`, `GET /admin/orders/{id}`), which authorise every request.
+
+**Connecting (all clients).**
+1. `POST /api/v1/realtime/ticket` with the normal `Authorization: Bearer <access token>` returns `{ "ticket", "expires_in": 30, "ws_path": "/api/v1/realtime/ws", "max_connection_seconds": 900 }`. 401 without a valid token, 403 `PASSWORD_CHANGE_REQUIRED` / `ACCOUNT_DISABLED`, 429 `TOO_MANY_ATTEMPTS` (20 per minute per user), 503 `SERVICE_BUSY` (the ticket store is down: retry after `Retry-After`).
+2. Open `wss://<api host>/api/v1/realtime/ws?ticket=<ticket>`. A ticket works **once** and for 30 seconds; the access token itself never goes into a URL.
+3. The website (lamsa-web) calls step 1 from its server (BFF), which holds the token in its httpOnly cookie, and hands only the ticket to the browser. The browser's origin must be listed in `CORS_ORIGINS`. Mobile apps send no `Origin` header and need nothing else.
+
+**Messages** (server to client, JSON text): `{ "type", "id", "ts", "data" }`.
+
+| `type` | When | `data` |
+|---|---|---|
+| `connection.ready` | right after connecting | `role`, `max_connection_seconds`, `ping_seconds` |
+| `order.created` | an order was placed | admin: `order_id, status, status_label, created_at, customer_name, items_count, delivery_method_name, is_pickup`; owner: `order_id, status, status_label, created_at` |
+| `order.status_changed` | any status change, **including cancellation** | admin: `order_id, from_status, to_status, status_label, changed_at, changed_by_user_id, is_pickup, cancelled_by`; owner: `order_id, from_status, to_status, status_label, changed_at, cancelled_by` |
+| `ping` | every 25 s of silence | none |
+| `reauth` | just before the 15-minute limit | `reason: "max_lifetime"` |
+| `resync` | the server lost its event feed for a moment | `reason` |
+
+`cancelled_by` is `"customer"`, `"admin"` or `null`. Admins who also own the order receive the admin variant once. `status_label` is Arabic and pickup-aware.
+
+**Close codes.** `4401` ticket missing, unknown, expired or already used (fetch a new ticket); `4403` browser origin not allowed; `4001` 15-minute limit reached (get a new ticket, reconnect at once); `4408` this user opened too many connections (5), the oldest was closed; `1013` the server is overloaded or the ticket store is down (retry with backoff); `1009` the client sent a message over 1 KiB (clients never need to send anything). Bad tickets are answered *after* the handshake so browsers can read the code.
+
+**Client contract.** The stream is a hint, not a log: events are not replayed.
+- On `connection.ready` after any **re**connect, on `resync`, and after `4001`: refetch what is on screen (admin: the order list and any open order; customer: the open order).
+- On an event for an order that is open: update the status from the payload at once and refetch the detail if you need the timeline. Ignore an event whose `changed_at` is older than the state you hold; event `id`s are unique.
+- Reconnect with exponential backoff (1 s up to 30 s, with jitter), fetching a **new ticket every time** (and refreshing the access token first if it expired). Do not retry `4403`.
+
+**Scaling.** Events are published on a Valkey pub/sub channel and every API worker delivers them to its own sockets, so any number of workers works. Tickets live in Valkey (atomic `GETDEL`, so a ticket works once across workers). If Valkey is unreachable, publishing falls back to the worker that handled the request (requests never fail because of it) and ticket requests answer 503; with `CACHE_ENABLED=false` everything is in-process (one worker only). Behind Nginx use the `/api/v1/realtime/ws` location in `docker/nginx/lamsa.conf`.
 
 ## Push notifications: Firebase and the worker
 
