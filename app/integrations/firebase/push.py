@@ -69,7 +69,7 @@ class LogPushSender:
 
     async def send(self, messages: Sequence[PushMessage]) -> list[PushResult]:
         for m in messages:
-            logger.info("PUSH (log backend) token=%s… title=%r data=%s", m.token[:12], m.title, m.data)
+            logger.info("PUSH (log backend) title=%r data=%s", m.title, m.data)
         return [PushResult(m.token, OK) for m in messages]
 
 

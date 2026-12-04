@@ -137,7 +137,15 @@ async def dispatch(event: DomainEvent) -> None:
             try:
                 await handler(event)
             except Exception:
-                logger.exception("Event handler %s failed for %s", getattr(handler, "__name__", handler), event)
+                name = getattr(handler, "__name__", str(handler))
+                if isinstance(event, (OrderPlaced, OrderStatusChanged, OrderCancelled)):
+                    # The order is committed but its side effects (notifications, realtime) failed.
+                    logger.critical(
+                        "Order event handler %s failed for %s", name, event.name,
+                        exc_info=True, extra={"alert_key": f"event-handler:{name}:{event.name}"},
+                    )
+                else:
+                    logger.exception("Event handler %s failed for %s", name, event.name)
 
 
 @dataclass
@@ -185,7 +193,9 @@ async def commit_and_publish(session: AsyncSession, buffer: EventBuffer | None =
 
 
 async def log_event(event: DomainEvent) -> None:
-    logger.info("%s %s", event.name, dict(event.__dict__))
+    # Ids and statuses only: events carry personal data (customer_name) that must not reach logs.
+    fields = {k: v for k, v in event.__dict__.items() if k != "customer_name" and k != "reason"}
+    logger.info("%s", event.name, extra={"event": event.name, **fields})
 
 
 subscribe(DomainEvent, log_event)

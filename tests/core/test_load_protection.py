@@ -1,7 +1,6 @@
 """Password hashing under load, database pool exhaustion, and the request middleware."""
 
 import asyncio
-import json
 import logging
 import threading
 import time
@@ -145,7 +144,7 @@ async def test_access_log_line(client: AsyncClient, base_categories: dict, caplo
     with caplog.at_level(logging.INFO, logger="app.access"):
         await client.get("/api/v1/categories/makeup", headers={"X-Request-ID": "req-1"})
         await client.get("/api/v1/categories/makeup", headers={"X-Request-ID": "req-2"})
-    lines = [json.loads(r.message) for r in caplog.records if r.name == "app.access"]
+    lines = [r.__dict__ for r in caplog.records if r.name == "app.access"]
     first, second = lines[-2:]
     assert first["path"] == "/api/v1/categories/{slug}" and first["status"] == 200 and first["request_id"] == "req-1"
     assert first["db_statements"] > 0 and first["cache"]["miss"] == 1
@@ -168,7 +167,7 @@ async def test_slow_query_and_slow_request_warnings(
         await client.get("/api/v1/categories", headers={"X-Request-ID": "slow-1"})
     messages = [r.getMessage() for r in caplog.records if r.name == "app.slow"]
     assert any(m.startswith("Slow SQL") and "slow-1" in m for m in messages)
-    assert any(m.startswith("Slow request") and '"request_id":"slow-1"' in m for m in messages)
+    assert any(r.getMessage() == "Slow request" and r.request_id == "slow-1" for r in caplog.records if r.name == "app.slow")
 
 
 async def test_login_releases_its_db_connection_while_hashing(

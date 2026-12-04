@@ -4,10 +4,11 @@ Stops gracefully on SIGTERM / SIGINT (Ctrl+C): the running job finishes first.
 """
 
 import asyncio
-import logging
 import signal
 
+from app.core.logging import configure_logging
 from app.db.session import engine
+from app.integrations.telegram import handlers as telegram_handlers
 from app.modules.notifications import handlers
 from app.workers.runner import Worker
 
@@ -28,5 +29,6 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    configure_logging()
+    telegram_handlers.register()  # CRITICAL records of the worker reach the alerts topic too
     asyncio.run(main())

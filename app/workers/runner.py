@@ -16,6 +16,8 @@ from app.modules.notifications import dispatcher, jobs
 
 logger = logging.getLogger("app.worker")
 
+CRITICAL_AFTER_FAILURES = 3  # a job failing this many runs in a row is no longer a blip
+
 
 @dataclass
 class Job:
@@ -23,6 +25,7 @@ class Job:
     every_seconds: float
     run: Callable[[], Awaitable[Any]]
     next_at: float = 0.0  # monotonic; 0 = run at start
+    consecutive_failures: int = 0
 
 
 def default_jobs() -> list[Job]:
@@ -47,7 +50,16 @@ class Worker:
         try:
             await job.run()
         except Exception:
-            logger.exception("Job %s failed", job.name)
+            job.consecutive_failures += 1
+            if job.consecutive_failures >= CRITICAL_AFTER_FAILURES:
+                logger.critical(
+                    "Job %s failed %d runs in a row", job.name, job.consecutive_failures,
+                    exc_info=True, extra={"alert_key": f"worker-job:{job.name}"},
+                )
+            else:
+                logger.exception("Job %s failed", job.name)
+        else:
+            job.consecutive_failures = 0
 
     async def run(self) -> None:
         logger.info("Worker started: %s", ", ".join(f"{j.name}/{j.every_seconds:g}s" for j in self.jobs))

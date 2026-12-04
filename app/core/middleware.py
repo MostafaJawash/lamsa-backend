@@ -5,13 +5,12 @@ Per request:
 - Cache-Control: `no-store` unless the endpoint set one (cached catalog endpoints do); /media
   (development only) gets 1 year, immutable.
 - Server-Timing (development only): app and db time.
-- One structured log line (logger "app.access"): method, path template, status, duration, number
-  and time of SQL statements, cache hits/misses. Requests slower than SLOW_REQUEST_MS and SQL
+- One structured log line (logger "app.access"; fields request_id, method, path template, status,
+  duration_ms, db_statements, db_ms, cache): INFO, ERROR for 5xx. Requests slower than SLOW_REQUEST_MS and SQL
   statements slower than SLOW_QUERY_MS are logged as warnings.
 """
 
 import contextvars
-import json
 import logging
 import re
 import time
@@ -136,10 +135,11 @@ class RequestContextMiddleware:
                 "db_ms": round(stats.db_seconds * 1000, 1),
                 "cache": {"hit": events.count("hit"), "miss": events.count("miss"), "bypass": events.count("bypass")},
             }
-            line = json.dumps(record, separators=(",", ":"))
             if duration_ms >= settings.SLOW_REQUEST_MS:
-                slow_logger.warning("Slow request: %s", line)
+                slow_logger.warning("Slow request", extra=record)
+            elif status_code >= 500:
+                access_logger.error("request", extra=record)
             else:
-                access_logger.info(line)
+                access_logger.info("request", extra=record)
             for var, token in zip((request_stats, request_id_var, cache_events), tokens, strict=True):
                 var.reset(token)  # type: ignore[attr-defined]

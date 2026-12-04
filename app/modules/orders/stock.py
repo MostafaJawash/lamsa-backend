@@ -141,7 +141,7 @@ def _check_rowcount(result: Any, expected: int, table: str) -> None:
     """With the rows locked and checked above this cannot fail; if it ever does, abort rather
     than leave a partial deduction (the transaction is rolled back by the caller)."""
     if result.rowcount != expected:
-        logger.error("Stock deduction on %s touched %s rows, expected %s", table, result.rowcount, expected)
+        logger.critical("Stock deduction on %s touched %s rows, expected %s", table, result.rowcount, expected)
         raise RuntimeError(f"stock deduction mismatch on {table}")
 
 

@@ -12,9 +12,12 @@ from app.api.v1.router import api_router
 from app.core.cache import start_cache, stop_cache
 from app.core.config import settings
 from app.core.errors import register_exception_handlers
+from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware, instrument_engine
 from app.db.session import engine
 from app.integrations.storage import get_storage
+from app.integrations.telegram import handlers as telegram_handlers
+from app.integrations.telegram.client import get_notifier
 from app.modules.notifications import handlers as notification_handlers
 from app.modules.realtime import handlers as realtime_handlers
 from app.modules.realtime.hub import start_realtime, stop_realtime
@@ -22,6 +25,7 @@ from app.shared import catalog_cache
 from app.shared.dependencies.request import client_ip_policy
 from app.workers.runner import Worker
 
+configure_logging()  # before anything logs; replaces Uvicorn's plain handlers
 logger = logging.getLogger("app")
 
 
@@ -37,10 +41,12 @@ async def lifespan(app: FastAPI):
             "TRUST_PROXY_HEADERS is deprecated and trusts X-Forwarded-For from ANY peer. Set "
             "TRUSTED_PROXY_IPS to your Nginx / website server addresses instead."
         )
-    # Uvicorn's logger: the API configures no handlers of its own, so "app" INFO lines are dropped.
-    logging.getLogger("uvicorn.error").info("Client IP: %s", client_ip_policy())
+    logger.info("Client IP: %s", client_ip_policy())
+    logger.info("Telegram notifications: %s", "enabled" if settings.telegram_enabled else "disabled")
     # Connect the cache (best effort) and bump the catalog version: a fresh deploy never serves
     # entries written by the previous code.
+    if not await _database_ok():
+        logger.critical("Database unreachable at startup", extra={"alert_key": "database"})
     await start_cache()
     await start_realtime()
     worker: Worker | None = None
@@ -54,6 +60,7 @@ async def lifespan(app: FastAPI):
         worker.stop()
         await worker_task
     await stop_realtime()
+    await get_notifier().close()
     await stop_cache()
     await engine.dispose()
 
@@ -63,6 +70,7 @@ app = FastAPI(title=settings.APP_NAME, lifespan=lifespan)
 # Domain events -> notification rows, and catalog cache invalidation (after each commit).
 notification_handlers.register()
 realtime_handlers.register()
+telegram_handlers.register()
 catalog_cache.register()
 instrument_engine(engine.sync_engine)
 
@@ -93,6 +101,7 @@ async def _database_ok() -> bool:
         async with engine.connect() as conn:
             await conn.execute(text("SELECT 1"))
     except Exception:
+        logger.exception("Database check failed")  # the stack trace; the callers raise the alert
         return False
     return True
 
@@ -108,6 +117,8 @@ async def _storage_ok() -> bool:
 async def health():
     database_ok = await _database_ok()
     storage_ok = await _storage_ok()
+    if not database_ok:
+        logger.critical("Health check: database unreachable", extra={"alert_key": "database"})
     body = {
         "status": "ok" if database_ok and storage_ok else "error",
         "database": "ok" if database_ok else "unreachable",

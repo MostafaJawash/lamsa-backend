@@ -98,6 +98,40 @@ class Settings(BaseSettings):
     # Observability
     SLOW_QUERY_MS: int = 200
     SLOW_REQUEST_MS: int = 1000
+    LOG_LEVEL: str = "INFO"  # DEBUG | INFO | WARNING | ERROR | CRITICAL
+    LOG_FORMAT: str = "json"  # json (one object per line) | text (readable, for local development)
+
+    # Telegram (optional, like the cache): one forum-mode group with two topics. Without a token
+    # and chat id the feature does nothing. A missing topic id sends to the group's General topic.
+    TELEGRAM_BOT_TOKEN: str | None = None
+    TELEGRAM_CHAT_ID: str | None = None
+    TELEGRAM_TOPIC_ID_ORDERS: int | None = None
+    TELEGRAM_TOPIC_ID_ALERTS: int | None = None
+    TELEGRAM_TIMEOUT_SECONDS: float = Field(default=3.0, gt=0)
+
+    @field_validator("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "TELEGRAM_TOPIC_ID_ORDERS", "TELEGRAM_TOPIC_ID_ALERTS", mode="before")
+    @classmethod
+    def _blank_is_unset(cls, value: Any) -> Any:
+        return None if isinstance(value, str) and not value.strip() else value
+
+    @field_validator("LOG_LEVEL", mode="before")
+    @classmethod
+    def _log_level(cls, value: Any) -> Any:
+        level = str(value).strip().upper()
+        if level not in ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"):
+            raise ValueError("LOG_LEVEL must be DEBUG, INFO, WARNING, ERROR or CRITICAL")
+        return level
+
+    @field_validator("LOG_FORMAT")
+    @classmethod
+    def _log_format(cls, value: str) -> str:
+        if value not in ("json", "text"):
+            raise ValueError("LOG_FORMAT must be 'json' or 'text'")
+        return value
+
+    @property
+    def telegram_enabled(self) -> bool:
+        return bool(self.TELEGRAM_BOT_TOKEN and self.TELEGRAM_CHAT_ID)
 
     @field_validator("GOOGLE_CLIENT_IDS", "CORS_ORIGINS", "TRUSTED_PROXY_IPS", mode="before")
     @classmethod

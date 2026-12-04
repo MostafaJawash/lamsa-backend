@@ -77,7 +77,10 @@ async def handle_http_error(request: Request, exc: Exception) -> JSONResponse:
 
 
 async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
-    logger.exception("Unhandled error on %s %s", request.method, request.url.path, exc_info=exc)
+    # alert=True: also sent to the Telegram alerts topic (throttled; see integrations/telegram).
+    logger.exception(
+        "Unhandled error on %s %s", request.method, request.url.path, exc_info=exc, extra={"alert": True}
+    )
     return error_response(
         status.HTTP_500_INTERNAL_SERVER_ERROR,
         ErrorCode.INTERNAL_ERROR,
