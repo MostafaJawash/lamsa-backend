@@ -2,6 +2,7 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
@@ -28,9 +29,11 @@ from app.modules.categories.models import Category
 from app.modules.categories.schemas import CategoryRef
 from app.modules.products.enums import ProductType
 from app.modules.products.filters import NUMBER, ProductFilters, build_conditions, search_condition
-from app.modules.products.models import BundleItem, Product, ProductImage, ProductVariant
+from app.modules.products.models import BestSellerPin, BundleItem, Product, ProductImage, ProductVariant
 from app.modules.products.presenters import CardRow, LoadedImage, LoadedVariant
 from app.modules.products.schemas import ProductSort
+from app.modules.orders.enums import OrderStatus
+from app.modules.orders.models import Order, OrderItem
 from app.modules.products.summary import BundleComponent, bundle_stock
 from app.modules.products.visibility import visible_product_condition
 from app.modules.settings.service import setting_subquery
@@ -394,3 +397,71 @@ def stock_expression() -> ColumnElement[Any]:
         (Product.type == ProductType.variable.value, variant_sum),
         else_=null(),
     )
+
+
+# ------------------------------------------------------------------------- best sellers
+
+# Orders whose items count as sales. Pending (may still be cancelled) and cancelled never count.
+SALES_STATUSES = (
+    OrderStatus.preparing, OrderStatus.shipped, OrderStatus.ready_for_pickup, OrderStatus.delivered,
+)
+
+
+def eligible_conditions(category_ids: Sequence[int] | None, hide_out_of_stock: bool) -> list[ColumnElement[bool]]:
+    return build_conditions(ProductFilters(category_ids=list(category_ids) if category_ids is not None else None,
+                                           hide_out_of_stock=hide_out_of_stock))
+
+
+async def eligible_pinned_ids(
+    session: AsyncSession, category_ids: Sequence[int] | None, hide_out_of_stock: bool, limit: int
+) -> list[int]:
+    """Pinned products that are publicly visible, in admin order."""
+    rows = await session.scalars(
+        select(Product.id)
+        .join(BestSellerPin, BestSellerPin.product_id == Product.id)
+        .where(*eligible_conditions(category_ids, hide_out_of_stock))
+        .order_by(BestSellerPin.rank, BestSellerPin.product_id)
+        .limit(limit)
+    )
+    return list(rows)
+
+
+async def sold_ranking(
+    session: AsyncSession, *, since: datetime | None, category_ids: Sequence[int] | None,
+    hide_out_of_stock: bool, exclude_ids: Sequence[int], limit: int,
+) -> list[int]:
+    """Eligible product ids by total quantity on counted orders, best first (since=None: all time).
+    The quantity is only used for ordering here; it is never selected or returned."""
+    quantity = func.sum(OrderItem.quantity)
+    stmt = (
+        select(Product.id)
+        .join(OrderItem, OrderItem.product_id == Product.id)
+        .join(Order, Order.id == OrderItem.order_id)
+        .where(Order.status.in_(SALES_STATUSES), *eligible_conditions(category_ids, hide_out_of_stock))
+    )
+    if since is not None:
+        stmt = stmt.where(Order.created_at >= since)
+    if exclude_ids:
+        stmt = stmt.where(Product.id.not_in(exclude_ids))
+    rows = await session.scalars(stmt.group_by(Product.id).order_by(quantity.desc(), Product.id).limit(limit))
+    return list(rows)
+
+
+async def newest_ids(
+    session: AsyncSession, *, category_ids: Sequence[int] | None, hide_out_of_stock: bool,
+    exclude_ids: Sequence[int], limit: int,
+) -> list[int]:
+    stmt = select(Product.id).where(*eligible_conditions(category_ids, hide_out_of_stock))
+    if exclude_ids:
+        stmt = stmt.where(Product.id.not_in(exclude_ids))
+    rows = await session.scalars(stmt.order_by(Product.created_at.desc(), Product.id.desc()).limit(limit))
+    return list(rows)
+
+
+async def cards_in_order(session: AsyncSession, ids: Sequence[int]) -> list[CardRow]:
+    """Cards for `ids`, in the order of `ids`."""
+    if not ids:
+        return []
+    rows = await session.execute(card_select().where(Product.id.in_(ids)))
+    by_id = {r.id: card_row(r) for r in rows}
+    return [by_id[i] for i in ids if i in by_id]

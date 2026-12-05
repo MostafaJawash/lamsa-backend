@@ -37,6 +37,7 @@ TTL = {
     "product": 120,  # long on purpose: freshness comes from the catalog and per-product version bumps
     "related": 120,
     "products_ids": 45,
+    "best_sellers": 300,  # ranking lags new orders by up to this; catalog edits and pin changes invalidate
 }
 
 # Query parameters that change a product list / facets response (anything else is ignored by the

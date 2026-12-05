@@ -46,6 +46,8 @@ class ErrorCode(StrEnum):
     CATEGORY_NOT_FOUND = "CATEGORY_NOT_FOUND"
     BRAND_NOT_FOUND = "BRAND_NOT_FOUND"
     PRODUCT_NOT_FOUND = "PRODUCT_NOT_FOUND"
+    BEST_SELLER_PIN_NOT_FOUND = "BEST_SELLER_PIN_NOT_FOUND"
+    BEST_SELLER_PIN_LIMIT = "BEST_SELLER_PIN_LIMIT"
     VARIANT_NOT_FOUND = "VARIANT_NOT_FOUND"
     IMAGE_NOT_FOUND = "IMAGE_NOT_FOUND"
     ATTRIBUTE_NOT_FOUND = "ATTRIBUTE_NOT_FOUND"
@@ -153,6 +155,8 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.CATEGORY_NOT_FOUND: "القسم غير موجود.",
     ErrorCode.BRAND_NOT_FOUND: "الماركة غير موجودة.",
     ErrorCode.PRODUCT_NOT_FOUND: "المنتج غير موجود.",
+    ErrorCode.BEST_SELLER_PIN_NOT_FOUND: "هذا المنتج غير مثبّت في قائمة الأكثر مبيعًا.",
+    ErrorCode.BEST_SELLER_PIN_LIMIT: "وصلت إلى الحد الأقصى للمنتجات المثبّتة في قائمة الأكثر مبيعًا.",
     ErrorCode.VARIANT_NOT_FOUND: "هذا الخيار من المنتج غير موجود.",
     ErrorCode.IMAGE_NOT_FOUND: "الصورة غير موجودة.",
     ErrorCode.ATTRIBUTE_NOT_FOUND: "الخاصية غير موجودة.",

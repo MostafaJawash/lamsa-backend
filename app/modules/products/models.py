@@ -216,3 +216,19 @@ class BundleItem(IdMixin, Base):
     )
     product: Mapped[Product] = relationship(foreign_keys=[product_id], lazy="raise")
     variant: Mapped[ProductVariant | None] = relationship(lazy="raise")
+
+
+class BestSellerPin(CreatedAtMixin, Base):
+    """An admin-curated product shown first in the public best-sellers list, in `rank` order.
+
+    Purely additive: the automatic sales ranking fills the remaining slots. `rank` is renumbered
+    1..n after every change (ties, if any, fall back to product_id).
+    """
+
+    __tablename__ = "best_seller_pins"
+    __table_args__ = table_args(CheckConstraint("`rank` > 0", name="rank_positive"))
+
+    product_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("products.id", ondelete="CASCADE"), primary_key=True)
+    rank: Mapped[int] = mapped_column(Integer, index=True)
+
+    product: Mapped[Product] = relationship(lazy="raise")

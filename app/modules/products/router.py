@@ -74,6 +74,7 @@ PAGE_ADAPTER: TypeAdapter[Page[ProductCardOut]] = TypeAdapter(Page[ProductCardOu
 FACETS_ADAPTER: TypeAdapter[FacetsOut] = TypeAdapter(FacetsOut)
 DETAIL_ADAPTER: TypeAdapter[ProductDetailOut] = TypeAdapter(ProductDetailOut)
 CARDS_ADAPTER: TypeAdapter[list[ProductCardOut]] = TypeAdapter(list[ProductCardOut])
+BEST_SELLER_MAX_DAYS = 90
 PAGING_DEFAULTS = {"page": "1", "page_size": str(DEFAULT_PAGE_SIZE)}
 
 
@@ -107,6 +108,24 @@ async def product_facets(request: Request, query: ListQueryDep, service: Service
     need a category."""
     key = query_hash(normalized_query(query.params, paging=False))
     return await serve_cached(request, "facets", [key], FACETS_ADAPTER, lambda: service.facets(query))
+
+
+@router.get("/best-sellers", response_model=list[ProductCardOut])
+async def best_sellers(
+    request: Request,
+    service: Service,
+    user: OptionalUser,
+    limit: Annotated[int, Query(ge=1, le=24)] = 8,
+    days: Annotated[int, Query(ge=1, le=BEST_SELLER_MAX_DAYS, description="Sales window in days")] = 30,
+    category: Annotated[str | None, Query(description="Category slug (includes its children)")] = None,
+) -> Response:
+    """Admin-pinned products first (in the admin's order), then the best sellers of the last `days`
+    days, then all-time best sellers, then the newest products. Product cards only: no sales figures."""
+    return await serve_cached(
+        request, "best_sellers", [category or "", str(limit), str(days)], CARDS_ADAPTER,
+        lambda: service.best_sellers(limit, days, category),
+        overlay=favorites_overlay(service.session, user.id if user else None, "list"),
+    )
 
 
 @router.get("/{slug}", response_model=ProductDetailOut)

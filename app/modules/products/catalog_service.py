@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import timedelta
 from decimal import Decimal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import clock
 from app.modules.brands.schemas import BrandRef
 from app.modules.categories.definitions import load_definition_rows, merge_definitions
 from app.modules.categories.enums import AttributeType
@@ -146,6 +148,36 @@ class CatalogProductService:
         return Page[ProductCardOut](
             items=await self.cards(rows, favorites), page=params.page, page_size=params.page_size, total=total
         )
+
+    async def best_sellers(
+        self, limit: int, days: int, category: str | None, user_id: int | None = None
+    ) -> list[ProductCardOut]:
+        """Pinned products first (admin order), then the sales ranking of the last `days` days, then
+        all-time sales, then the newest products. Only eligible products (visible, and in stock when
+        out-of-stock products are hidden); nothing appears twice. No sales figure leaves this method."""
+        category_ids: list[int] | None = None
+        if category is not None:
+            index = await load_category_index(self.session)
+            found = index.by_slug(category)
+            if found is None or not index.is_visible(found):
+                return []
+            category_ids = index.subtree_ids(found)
+        hide = await hide_out_of_stock(self.session)
+        ids = await repo.eligible_pinned_ids(self.session, category_ids, hide, limit)
+        since = clock.utcnow() - timedelta(days=days)
+        for window in (since, None):
+            if len(ids) >= limit:
+                break
+            ids += await repo.sold_ranking(
+                self.session, since=window, category_ids=category_ids, hide_out_of_stock=hide,
+                exclude_ids=ids, limit=limit - len(ids),
+            )
+        if len(ids) < limit:
+            ids += await repo.newest_ids(
+                self.session, category_ids=category_ids, hide_out_of_stock=hide, exclude_ids=ids, limit=limit - len(ids)
+            )
+        rows = await repo.cards_in_order(self.session, ids)
+        return await self.cards(rows, await self._favorites(user_id, [r.id for r in rows]))
 
     async def by_ids(self, ids: Sequence[int], sort: ProductSort | None, params: PageParams) -> Page[ProductCardOut]:
         """GET /products?ids=: visible products among the ids (out-of-stock ones included), in the

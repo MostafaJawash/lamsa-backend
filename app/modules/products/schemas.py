@@ -404,3 +404,26 @@ class ImagesUploadOut(BaseModel):
 class ImageDeleteOut(BaseModel):
     deleted: bool
     warning: str | None = Field(description="LAST_IMAGE_OF_ACTIVE_PRODUCT when an active product has no images left")
+
+
+# ------------------------------------------------------------------ best sellers (admin pins)
+
+BEST_SELLER_PIN_LIMIT = 24
+
+
+class BestSellerPinIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    position: int | None = Field(default=None, ge=1, description="1-based; default: the end of the list")
+
+
+class BestSellerOrderIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    product_ids: list[int] = Field(max_length=BEST_SELLER_PIN_LIMIT)
+
+
+class BestSellerPinOut(BaseModel):
+    product_id: int
+    slug: str
+    name: str
+    rank: int
+    is_visible: bool = Field(description="False while the product is hidden or sold out (not shown publicly)")

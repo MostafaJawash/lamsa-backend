@@ -10,13 +10,14 @@ from app.modules.delivery.models import DeliveryMethod
 from app.modules.favorites.models import Favorite
 from app.modules.notifications.models import Notification, NotificationRead, UserAlertLog
 from app.modules.orders.models import Order, OrderItem, OrderStatusHistory, OrderTotal
-from app.modules.products.models import BundleItem, Product, ProductImage, ProductVariant
+from app.modules.products.models import BestSellerPin, BundleItem, Product, ProductImage, ProductVariant
 from app.modules.settings.models import StoreSetting
 from app.modules.users.models import User, UserAddress, UserDevice
 
 __all__ = [
     "Base",
     "Banner",
+    "BestSellerPin",
     "Brand",
     "BundleItem",
     "CartItem",
