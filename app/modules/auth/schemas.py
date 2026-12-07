@@ -45,6 +45,16 @@ class GoogleLoginResponse(BaseModel):
     tokens: TokenPair | None = None
     signup_token: str | None = None
     profile: GoogleProfile | None = None
+    # true: a phone account with the same (Google-verified) email exists. Ask for that account's
+    # password and call /auth/google/link with link_token. signup_token is null in this case.
+    link_required: bool = False
+    link_token: str | None = None
+
+
+class GoogleLinkRequest(BaseModel):
+    link_token: str = Field(min_length=1, max_length=4096)
+    password: Password
+    device_name: DeviceName | None = None
 
 
 class GoogleCompleteRequest(BaseModel):

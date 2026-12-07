@@ -24,6 +24,8 @@ class ErrorCode(StrEnum):
     PASSWORD_CHANGE_REQUIRED = "PASSWORD_CHANGE_REQUIRED"
     GOOGLE_TOKEN_INVALID = "GOOGLE_TOKEN_INVALID"
     ALREADY_REGISTERED = "ALREADY_REGISTERED"
+    GOOGLE_LINK_PASSWORD_INCORRECT = "GOOGLE_LINK_PASSWORD_INCORRECT"
+    GOOGLE_EMAIL_AMBIGUOUS = "GOOGLE_EMAIL_AMBIGUOUS"
 
     # Account data
     INVALID_PHONE = "INVALID_PHONE"
@@ -142,6 +144,8 @@ MESSAGES: dict[ErrorCode, str] = {
     ErrorCode.PASSWORD_CHANGE_REQUIRED: "يجب تغيير كلمة المرور المؤقتة أولًا.",
     ErrorCode.GOOGLE_TOKEN_INVALID: "تعذر التحقق من حساب Google. حاول مرة أخرى.",
     ErrorCode.ALREADY_REGISTERED: "حساب Google هذا مسجل مسبقًا. سجّل الدخول.",
+    ErrorCode.GOOGLE_LINK_PASSWORD_INCORRECT: "كلمة المرور غير صحيحة. لم يتم ربط حساب Google.",
+    ErrorCode.GOOGLE_EMAIL_AMBIGUOUS: "هذا البريد مرتبط بأكثر من حساب. سجّل الدخول برقم الهاتف أو تواصل مع المتجر.",
     ErrorCode.INVALID_PHONE: "رقم الهاتف غير صحيح.",
     ErrorCode.PHONE_TAKEN: "رقم الهاتف مستخدم في حساب آخر.",
     ErrorCode.WEAK_PASSWORD: "كلمة المرور ضعيفة.",

@@ -18,6 +18,7 @@ from app.modules.auth.enums import RevokeReason
 from app.modules.auth.models import RefreshToken
 from app.modules.auth.schemas import (
     GoogleCompleteRequest,
+    GoogleLinkRequest,
     GoogleLoginRequest,
     GoogleLoginResponse,
     GoogleProfile,
@@ -230,11 +231,75 @@ class AuthService:
             await self.session.commit()
             return GoogleLoginResponse(registered=True, tokens=pair)
 
+        profile = GoogleProfile(email=identity.email, name=identity.name)
+        if identity.email:
+            # Google vouches for this email (email_verified), but the phone accounts' emails are
+            # unverified: never link on the email alone. The caller must also prove the password.
+            matches = await users_repo.get_linkable_users_by_email(self.session, identity.email)
+            if len(matches) > 1:
+                raise Conflict(ErrorCode.GOOGLE_EMAIL_AMBIGUOUS)
+            if matches:
+                if not matches[0].is_active:
+                    raise Forbidden(ErrorCode.ACCOUNT_DISABLED)
+                return GoogleLoginResponse(
+                    registered=False,
+                    profile=profile,
+                    link_required=True,
+                    link_token=security.create_link_token(identity.sub, identity.email, matches[0].id),
+                )
+
         return GoogleLoginResponse(
             registered=False,
             signup_token=security.create_signup_token(identity.sub, identity.email, identity.name),
-            profile=GoogleProfile(email=identity.email, name=identity.name),
+            profile=profile,
         )
+
+    async def google_link(self, data: GoogleLinkRequest) -> TokenPair:
+        """Confirm the phone account's password once, then set its google_sub. auth_provider
+        stays "phone" and the password keeps working: the user can sign in either way."""
+        claims = security.decode_link_token(data.link_token)
+        now = clock.utcnow()
+        ip = self.client.ip_address
+        await self._enforce_limit(
+            await auth_repo.failed_attempt_times(self.session, since=now - LOGIN_WINDOW, ip=ip),
+            MAX_FAILED_PER_IP,
+            now,
+        )
+        user = await users_repo.get_user(self.session, claims.user_id)
+        if (
+            user is None
+            or user.google_sub is not None
+            or not user.password_hash
+            or (user.email or "").strip().lower() != claims.email.strip().lower()
+        ):
+            # Changed since the token was issued (linked, email edited, anonymised): start again.
+            raise Unauthorized(ErrorCode.TOKEN_INVALID)
+        await self._enforce_limit(
+            await auth_repo.failed_attempt_times(self.session, since=now - LOGIN_WINDOW, phone=user.phone),
+            MAX_FAILED_PER_PHONE,
+            now,
+        )
+        user_id, phone, password_hash = user.id, user.phone, user.password_hash
+        valid, new_hash = await verify_password_async(data.password, password_hash, release=self.session)
+        if not valid:
+            await self._record_attempt(phone, False, now)
+            raise Unauthorized(ErrorCode.GOOGLE_LINK_PASSWORD_INCORRECT)
+        if not user.is_active:
+            await self._record_attempt(phone, False, now)
+            raise Forbidden(ErrorCode.ACCOUNT_DISABLED)
+        if await users_repo.get_user_by_google_sub(self.session, claims.google_sub) is not None:
+            raise Conflict(ErrorCode.ALREADY_REGISTERED)
+
+        if new_hash:
+            user.password_hash = new_hash
+        user.google_sub = claims.google_sub
+        user.last_login_at = now
+        auth_repo.add_login_attempt(self.session, phone, ip, True, now)
+        await flush_user_changes(self.session)
+        pair, _ = await issue_tokens(self.session, user, self.client, now, device_name=data.device_name)
+        await self.session.commit()
+        logger.info("Linked Google to phone account user=%s", user_id)
+        return pair
 
     async def google_complete(self, data: GoogleCompleteRequest) -> TokenPair:
         claims = security.decode_signup_token(data.signup_token)

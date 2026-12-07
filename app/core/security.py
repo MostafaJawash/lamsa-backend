@@ -3,6 +3,8 @@
 Token types (the "type" claim is always checked, so one kind can never be used as another):
 - access:         JWT, sub=user_id, role, fid (refresh family), iat, exp, jti
 - google_signup:  JWT, sub=Google sub, email, name; lets a new Google user finish signup
+- google_link:    JWT, sub=Google sub, email, uid; lets a Google user prove the password of the
+                  phone account with the same email and link the two
 - refresh:        opaque random string; only its SHA-256 hash is stored (RefreshToken table)
 
 JWT iat/exp use real time (PyJWT validates them against the system clock).
@@ -26,7 +28,7 @@ from pwdlib.hashers.argon2 import Argon2Hasher
 from app.core.config import settings
 from app.shared.exceptions import ErrorCode, ServiceBusy, Unauthorized, ValidationFailed
 
-TokenType = Literal["access", "google_signup"]
+TokenType = Literal["access", "google_signup", "google_link"]
 
 PASSWORD_MIN_LENGTH = 8
 PASSWORD_MAX_LENGTH = 128
@@ -263,3 +265,23 @@ def create_signup_token(
 def decode_signup_token(token: str) -> SignupClaims:
     claims = decode_token(token, "google_signup")
     return SignupClaims(google_sub=str(claims["sub"]), email=claims.get("email"), name=claims.get("name"))
+
+
+@dataclass(frozen=True)
+class LinkClaims:
+    google_sub: str
+    email: str
+    user_id: int
+
+
+def create_link_token(google_sub: str, email: str, user_id: int, lifetime: timedelta | None = None) -> str:
+    claims = {"sub": google_sub, "email": email, "uid": user_id, "type": "google_link"}
+    return _encode(claims, lifetime or timedelta(minutes=settings.SIGNUP_TOKEN_MINUTES))
+
+
+def decode_link_token(token: str) -> LinkClaims:
+    claims = decode_token(token, "google_link")
+    try:
+        return LinkClaims(google_sub=str(claims["sub"]), email=str(claims["email"]), user_id=int(claims["uid"]))
+    except (KeyError, TypeError, ValueError) as exc:
+        raise Unauthorized(ErrorCode.TOKEN_INVALID) from exc

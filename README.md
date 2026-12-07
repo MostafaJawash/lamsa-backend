@@ -181,6 +181,8 @@ Every successful sign-in returns a **TokenPair**:
 2. `POST /auth/google {id_token, device_name?}`
    - `{"registered": true, "tokens": TokenPair}`: done.
    - `{"registered": false, "signup_token": "...", "profile": {"email", "name"}}`: show the **name + phone** screen, prefilled with `profile.name`. The phone isn't verified.
+   - `{"registered": false, "link_required": true, "link_token": "...", "profile": {...}}`: a phone account (not yet linked to Google) has the same email, which Google has verified. Ask for **that account's password** and call `POST /auth/google/link {link_token, password, device_name?}` (step 2b). `signup_token` is null here. If the email is on more than one such account the response is `409 GOOGLE_EMAIL_AMBIGUOUS` and nothing is linked; a disabled account gives `403 ACCOUNT_DISABLED`.
+2b. `POST /auth/google/link {link_token, password, device_name?}` returns `200` TokenPair and sets `google_sub` on the phone account. `auth_provider` stays `phone` and the password keeps working, so the user can sign in either way. The `link_token` lives 10 minutes. A wrong password is `401 GOOGLE_LINK_PASSWORD_INCORRECT` and counts toward the same per-phone and per-IP limits as `/auth/login` (`429 TOO_MANY_ATTEMPTS`). If the account changed since the token was issued (linked, email edited, anonymised) the answer is `401 TOKEN_INVALID`. The email alone never links: phone-account emails are unverified, so without the password anyone could pre-register a victim's email.
 3. `POST /auth/google/complete {signup_token, name, phone, device_name?}` returns `201` TokenPair. The `signup_token` is valid for 10 minutes; after that the response is `TOKEN_EXPIRED`, so start again at step 2. Possible conflicts: `409 PHONE_TAKEN` and `409 ALREADY_REGISTERED`.
 
 **Google client IDs:** create OAuth client IDs in the Google Cloud Console (APIs & Services → Credentials) for **Web**, **Android** (package name + SHA-1) and **iOS** (bundle ID). Put all of them in `GOOGLE_CLIENT_IDS`. The app must request the ID token for one of these IDs. On Android this is usually the **web** client ID, passed as `serverClientId`.
@@ -241,6 +243,8 @@ Every error, including validation errors and unexpected ones, has this shape:
 | 403 | `PASSWORD_CHANGE_REQUIRED` | A temporary password must be changed first |
 | 401 | `GOOGLE_TOKEN_INVALID` | The Google ID token couldn't be verified |
 | 409 | `ALREADY_REGISTERED` | This Google account already has an account; sign in instead |
+| 401 | `GOOGLE_LINK_PASSWORD_INCORRECT` | Wrong password when linking Google to the phone account with the same email |
+| 409 | `GOOGLE_EMAIL_AMBIGUOUS` | The Google email is on more than one phone account; nothing is linked |
 | 422 | `INVALID_PHONE` | The phone number isn't valid |
 | 409 | `PHONE_TAKEN` | The phone number belongs to another account |
 | 422 | `WEAK_PASSWORD` | The password breaks a rule (the message says which) |

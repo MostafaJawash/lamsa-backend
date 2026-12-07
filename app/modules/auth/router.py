@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Request, Response, status
 
 from app.modules.auth.schemas import (
     GoogleCompleteRequest,
+    GoogleLinkRequest,
     GoogleLoginRequest,
     GoogleLoginResponse,
     LoginRequest,
@@ -48,6 +49,13 @@ async def login(data: LoginRequest, service: Service) -> TokenPair:
 async def google_login(data: GoogleLoginRequest, service: Service) -> GoogleLoginResponse:
     """Sign in with a Google ID token. New users get a signup_token for /auth/google/complete."""
     return await service.google_login(data)
+
+
+@router.post("/google/link", response_model=TokenPair)
+async def google_link(data: GoogleLinkRequest, service: Service) -> TokenPair:
+    """Link Google to the phone account with the same email by confirming its password once.
+    Wrong password: 401 GOOGLE_LINK_PASSWORD_INCORRECT (counts toward the login rate limit)."""
+    return await service.google_link(data)
 
 
 @router.post("/google/complete", response_model=TokenPair, status_code=status.HTTP_201_CREATED)

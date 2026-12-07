@@ -26,6 +26,18 @@ async def get_user_by_google_sub(session: AsyncSession, google_sub: str) -> User
     return await session.scalar(select(User).where(User.google_sub == google_sub))
 
 
+async def get_linkable_users_by_email(session: AsyncSession, email: str) -> list[User]:
+    """Phone accounts (not yet linked to Google) whose email equals `email`, ignoring case."""
+    result = await session.scalars(
+        select(User).where(
+            func.lower(User.email) == email.strip().lower(),
+            User.google_sub.is_(None),
+            User.password_hash.is_not(None),
+        )
+    )
+    return list(result)
+
+
 async def phone_taken(session: AsyncSession, phone: str, *, exclude_user_id: int | None = None) -> bool:
     stmt = select(User.id).where(User.phone == phone)
     if exclude_user_id is not None:
