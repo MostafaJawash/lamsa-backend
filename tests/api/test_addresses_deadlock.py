@@ -114,7 +114,7 @@ async def test_real_errors_are_not_swallowed_by_the_retry(client: AsyncClient) -
 
 # ------------------------------------------------------------- real connections, real commits
 
-CLEANUP = ["DELETE FROM user_addresses", "DELETE FROM users", "DELETE FROM login_attempts"]
+CLEANUP = ["DELETE FROM user_addresses", "DELETE FROM users", "DELETE FROM login_attempts", "DELETE FROM phone_otp_challenges"]
 
 
 @pytest.fixture

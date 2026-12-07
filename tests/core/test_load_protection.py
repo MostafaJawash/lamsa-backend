@@ -19,7 +19,7 @@ from app.db.session import CONNECT_ARGS, get_db
 from app.main import app
 from app.modules.users.models import User
 from app.shared.exceptions import ServiceBusy
-from conftest import PASSWORD, error_code, login, phone, register
+from conftest import PASSWORD, error_code, login, phone, register, verification_token
 
 pytestmark = pytest.mark.anyio
 
@@ -88,7 +88,11 @@ async def test_login_and_dummy_verify_shed_load(client: AsyncClient, full_limite
 
 
 async def test_register_sheds_load_too(client: AsyncClient, full_limiter: None) -> None:
-    response = await client.post("/api/v1/auth/register", json={"name": "X", "phone": phone(7), "password": PASSWORD})
+    token = await verification_token(client, phone(7))
+    response = await client.post(
+        "/api/v1/auth/register",
+        json={"name": "X", "phone": phone(7), "password": PASSWORD, "phone_verification_token": token},
+    )
     assert response.status_code == 503 and error_code(response) == "SERVICE_BUSY"
 
 

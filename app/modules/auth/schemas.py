@@ -18,6 +18,8 @@ class RegisterRequest(BaseModel):
     name: Name
     phone: PhoneInput
     password: Password
+    # From /auth/phone-otp/verify. Required: a missing or wrong token is 422 PHONE_NOT_VERIFIED.
+    phone_verification_token: str | None = Field(default=None, max_length=4096)
     device_name: DeviceName | None = None
 
 
@@ -61,6 +63,7 @@ class GoogleCompleteRequest(BaseModel):
     signup_token: str = Field(min_length=1, max_length=4096)
     name: Name
     phone: PhoneInput
+    phone_verification_token: str | None = Field(default=None, max_length=4096)
     device_name: DeviceName | None = None
 
 

@@ -5,6 +5,8 @@ Token types (the "type" claim is always checked, so one kind can never be used a
 - google_signup:  JWT, sub=Google sub, email, name; lets a new Google user finish signup
 - google_link:    JWT, sub=Google sub, email, uid; lets a Google user prove the password of the
                   phone account with the same email and link the two
+- phone_verified: JWT, sub=E.164 phone, purpose, cid (OTP challenge), uid (phone change only);
+                  proof that the holder received the OTP for that phone (see phone_verification)
 - refresh:        opaque random string; only its SHA-256 hash is stored (RefreshToken table)
 
 JWT iat/exp use real time (PyJWT validates them against the system clock).
@@ -28,7 +30,7 @@ from pwdlib.hashers.argon2 import Argon2Hasher
 from app.core.config import settings
 from app.shared.exceptions import ErrorCode, ServiceBusy, Unauthorized, ValidationFailed
 
-TokenType = Literal["access", "google_signup", "google_link"]
+TokenType = Literal["access", "google_signup", "google_link", "phone_verified"]
 
 PASSWORD_MIN_LENGTH = 8
 PASSWORD_MAX_LENGTH = 128
@@ -283,5 +285,36 @@ def decode_link_token(token: str) -> LinkClaims:
     claims = decode_token(token, "google_link")
     try:
         return LinkClaims(google_sub=str(claims["sub"]), email=str(claims["email"]), user_id=int(claims["uid"]))
+    except (KeyError, TypeError, ValueError) as exc:
+        raise Unauthorized(ErrorCode.TOKEN_INVALID) from exc
+
+
+@dataclass(frozen=True)
+class PhoneVerifiedClaims:
+    phone: str
+    purpose: str
+    challenge_id: str
+    user_id: int | None
+
+
+def create_phone_verified_token(
+    phone: str, purpose: str, challenge_id: str, user_id: int | None = None, lifetime: timedelta | None = None
+) -> str:
+    claims: dict[str, Any] = {"sub": phone, "purpose": purpose, "cid": challenge_id, "type": "phone_verified"}
+    if user_id is not None:
+        claims["uid"] = user_id
+    return _encode(claims, lifetime or timedelta(minutes=settings.OTP_VERIFIED_TOKEN_MINUTES))
+
+
+def decode_phone_verified_token(token: str) -> PhoneVerifiedClaims:
+    claims = decode_token(token, "phone_verified")
+    try:
+        uid = claims.get("uid")
+        return PhoneVerifiedClaims(
+            phone=str(claims["sub"]),
+            purpose=str(claims["purpose"]),
+            challenge_id=str(claims["cid"]),
+            user_id=int(uid) if uid is not None else None,
+        )
     except (KeyError, TypeError, ValueError) as exc:
         raise Unauthorized(ErrorCode.TOKEN_INVALID) from exc

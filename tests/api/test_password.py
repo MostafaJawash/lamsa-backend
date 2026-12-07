@@ -3,7 +3,7 @@ from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.integrations.google.auth import GoogleIdentity
-from conftest import PASSWORD, bearer, error_code, login, make_admin, phone, register
+from conftest import PASSWORD, bearer, error_code, login, make_admin, phone, register, verification_token
 
 pytestmark = pytest.mark.anyio
 
@@ -58,7 +58,11 @@ async def test_google_account_cannot_change_password(client: AsyncClient, google
     signup = (await client.post("/api/v1/auth/google", json={"id_token": "g"})).json()["signup_token"]
     data = (
         await client.post(
-            "/api/v1/auth/google/complete", json={"signup_token": signup, "name": "G", "phone": phone(64)}
+            "/api/v1/auth/google/complete",
+            json={
+                "signup_token": signup, "name": "G", "phone": phone(64),
+                "phone_verification_token": await verification_token(client, phone(64), signup_token=signup),
+            },
         )
     ).json()
     response = await change(client, data["access_token"], PASSWORD, NEW_PASSWORD)
@@ -138,7 +142,11 @@ async def test_reset_password_of_google_account(client: AsyncClient, db_session:
     signup = (await client.post("/api/v1/auth/google", json={"id_token": "g"})).json()["signup_token"]
     g_user = (
         await client.post(
-            "/api/v1/auth/google/complete", json={"signup_token": signup, "name": "G", "phone": phone(70)}
+            "/api/v1/auth/google/complete",
+            json={
+                "signup_token": signup, "name": "G", "phone": phone(70),
+                "phone_verification_token": await verification_token(client, phone(70), signup_token=signup),
+            },
         )
     ).json()["user"]
 

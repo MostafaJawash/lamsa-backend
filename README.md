@@ -167,7 +167,8 @@ Every successful sign-in returns a **TokenPair**:
 
 | Step | Request | Result |
 |---|---|---|
-| Register | `POST /auth/register {name, phone, password, device_name?}` | `201` TokenPair, or `409 PHONE_TAKEN`, `422 INVALID_PHONE` / `WEAK_PASSWORD` |
+| Verify the phone | `POST /auth/phone-otp/request`, then `POST /auth/phone-otp/verify` (see *Phone verification (OTP)*) | `verification_token` |
+| Register | `POST /auth/register {name, phone, password, phone_verification_token, device_name?}` | `201` TokenPair, or `409 PHONE_TAKEN`, `422 INVALID_PHONE` / `WEAK_PASSWORD` / `PHONE_NOT_VERIFIED` |
 | Login | `POST /auth/login {phone, password, device_name?}` | `200` TokenPair, or `401 INVALID_CREDENTIALS`, `429 TOO_MANY_ATTEMPTS` (wait `Retry-After` seconds), `403 ACCOUNT_DISABLED` |
 
 - **Phone formats:** Syrian local (`0933 123 456`) and any valid international number (`+49…`, `00961…`) are accepted and stored as E.164 (`+963933123456`). One account per phone.
@@ -180,14 +181,62 @@ Every successful sign-in returns a **TokenPair**:
 1. Sign in with Google in the app and get an **ID token**.
 2. `POST /auth/google {id_token, device_name?}`
    - `{"registered": true, "tokens": TokenPair}`: done.
-   - `{"registered": false, "signup_token": "...", "profile": {"email", "name"}}`: show the **name + phone** screen, prefilled with `profile.name`. The phone isn't verified.
+   - `{"registered": false, "signup_token": "...", "profile": {"email", "name"}}`: show the **name + phone** screen, prefilled with `profile.name`. The phone must be verified before step 3 (see *Phone verification (OTP)*).
    - `{"registered": false, "link_required": true, "link_token": "...", "profile": {...}}`: a phone account (not yet linked to Google) has the same email, which Google has verified. Ask for **that account's password** and call `POST /auth/google/link {link_token, password, device_name?}` (step 2b). `signup_token` is null here. If the email is on more than one such account the response is `409 GOOGLE_EMAIL_AMBIGUOUS` and nothing is linked; a disabled account gives `403 ACCOUNT_DISABLED`.
 2b. `POST /auth/google/link {link_token, password, device_name?}` returns `200` TokenPair and sets `google_sub` on the phone account. `auth_provider` stays `phone` and the password keeps working, so the user can sign in either way. The `link_token` lives 10 minutes. A wrong password is `401 GOOGLE_LINK_PASSWORD_INCORRECT` and counts toward the same per-phone and per-IP limits as `/auth/login` (`429 TOO_MANY_ATTEMPTS`). If the account changed since the token was issued (linked, email edited, anonymised) the answer is `401 TOKEN_INVALID`. The email alone never links: phone-account emails are unverified, so without the password anyone could pre-register a victim's email.
-3. `POST /auth/google/complete {signup_token, name, phone, device_name?}` returns `201` TokenPair. The `signup_token` is valid for 10 minutes; after that the response is `TOKEN_EXPIRED`, so start again at step 2. Possible conflicts: `409 PHONE_TAKEN` and `409 ALREADY_REGISTERED`.
+3. `POST /auth/google/complete {signup_token, name, phone, phone_verification_token, device_name?}` returns `201` TokenPair. The `signup_token` is valid for 10 minutes; after that the response is `TOKEN_EXPIRED`, so start again at step 2. Possible conflicts: `409 PHONE_TAKEN` and `409 ALREADY_REGISTERED`.
 
 **Google client IDs:** create OAuth client IDs in the Google Cloud Console (APIs & Services → Credentials) for **Web**, **Android** (package name + SHA-1) and **iOS** (bundle ID). Put all of them in `GOOGLE_CLIENT_IDS`. The app must request the ID token for one of these IDs. On Android this is usually the **web** client ID, passed as `serverClientId`.
 
 **Dev Google tokens:** with `GOOGLE_DEV_MODE=true` (development only), any `id_token` of the form `dev-google|<sub>|<email>|<name>` is accepted without Google, for example `dev-google|123|dev@example.com|Dev User`. These users get the Google subject `dev-<sub>`. The server logs a warning at startup.
+
+### Phone verification (OTP)
+
+A phone number is only accepted after the user proves they own it with a code sent to it on **WhatsApp**. This is **mandatory**: `POST /auth/register`, `POST /auth/google/complete` and `POST /users/me/phone` all require a `phone_verification_token`; without a valid one they answer `422 PHONE_NOT_VERIFIED`. Existing users are not asked again.
+
+| Step | Request | Result |
+|---|---|---|
+| 0. Optional | `GET /auth/phone-otp/status` | `{available, message}`. `available: false` means the sending channel is down: show "registration is paused" instead of the phone screen. Logging in is not affected. |
+| 1. Ask for a code | `POST /auth/phone-otp/request {phone, signup_token?}` (Google signup: send the `signup_token`). Phone change: `POST /users/me/phone/otp/request {phone}` with the access token. | `202 {challenge_id, expires_in, resend_after}` |
+| 2. Check it | `POST /auth/phone-otp/verify {challenge_id, code}` | `200 {verification_token, expires_in}` |
+| 3. Use it | Send the token as `phone_verification_token` to register / google complete / phone change. | |
+
+- The token is for **one phone and one purpose** (and, for a phone change, one user), lives 10 minutes and works **once**. A failed registration (for example a weak password) does not use it up.
+- The code has 6 digits and lives 5 minutes. After `5` wrong codes it is dead (`details.attempts_left` counts down); ask for a new one. A new code makes the previous one useless.
+- Errors: `409 PHONE_TAKEN` (nothing is sent), `422 INVALID_PHONE`, `422 PHONE_NOT_ON_WHATSAPP`, `422 SAME_PHONE` (phone change to the current number), `422 OTP_INVALID`, `422 OTP_EXPIRED`, `429 OTP_RESEND_TOO_SOON` / `TOO_MANY_ATTEMPTS` / `OTP_TOO_MANY_ATTEMPTS` (wait `Retry-After` seconds), `503 OTP_UNAVAILABLE` (the channel is down; nothing was charged to the user, try again later).
+- Limits (all configurable, `OTP_*`): 60 s between two codes for a phone, 5 per phone per hour, 10 per phone per day, 20 per IP per hour, 100 per hour overall (protects the sending number), and 10 wrong guesses per phone per hour across all codes. Only an HMAC of the code is stored.
+- Users without WhatsApp cannot register until an SMS channel exists.
+
+**How it works (operators).** The OTP logic lives in `app/modules/phone_verification`. The channel is chosen by `OTP_BACKEND`, like `PUSH_BACKEND`: `log` (development: the code is written to the log; refused when `APP_ENV=production`) or `whatsapp` (the sidecar below). A new channel (SMS) is one class in `app/integrations/otp/` with `send` and `health`, plus one value of `OTP_BACKEND`; the OTP rules do not change. New table `phone_otp_challenges` (kept for 2 days, then deleted by the worker) and `users.phone_verified_at`. The migration marked the users that existed at that time as verified.
+
+#### The WhatsApp sidecar
+
+WhatsApp's official Business API is not available for Syria, so codes are sent **unofficially** through a small Node.js process (`sidecar/whatsapp`, based on Baileys) that holds a logged-in WhatsApp Web session. The API calls it on the same machine: `POST /send {phone, message}`, `GET /health`, both with `Authorization: Bearer <OTP_WHATSAPP_TOKEN>`; it listens on `127.0.0.1` only.
+
+> **Use a dedicated SIM and WhatsApp account, never your personal number.** This breaks WhatsApp's terms of service and the number can be banned at any time, without warning. A ban of your personal number would cost you your own WhatsApp. The overall hourly cap and the pause between messages reduce the risk; they cannot remove it.
+
+First run (Node 22.9 or newer):
+
+```bash
+cd sidecar/whatsapp
+npm install
+# the same secret in the sidecar's environment and in the API's .env (OTP_WHATSAPP_TOKEN)
+python -c "import secrets; print(secrets.token_urlsafe(32))"   # generate it once
+cp .env.example .env                                            # then put the secret into .env
+npm start                                                       # a QR code appears in the terminal
+```
+
+On the dedicated phone: WhatsApp → Settings → Linked devices → Link a device, and scan the QR code. The login is saved in `sidecar/whatsapp/auth/` (git-ignored; treat it like a password) and survives restarts: the QR is only needed once. Then in the API's `.env`:
+
+```
+OTP_BACKEND=whatsapp
+OTP_WHATSAPP_TOKEN=<the same secret>
+# OTP_WHATSAPP_URL=http://127.0.0.1:3100
+```
+
+Check it: `curl -H "Authorization: Bearer $OTP_WHATSAPP_TOKEN" http://127.0.0.1:3100/health` answers `{"state":"connected",...}`. States: `connecting`, `qr_pending` (scan needed), `connected`, `disconnected` (retrying with growing pauses), and the final `logged_out`, `banned`, `replaced` (a person must act). Sidecar tests: `npm test`.
+
+**When the session is lost or the number is banned.** The worker checks `/health` every minute; two failed checks in a row send an alert to the Telegram *alerts* topic, and one message when it is back. A failed send also alerts (once per 5 minutes, no phone numbers). Meanwhile `GET /auth/phone-otp/status` says `available: false` and code requests answer `503 OTP_UNAVAILABLE`, so new registrations and phone changes pause while logging in and existing users keep working. To recover: `npm run reset-session`, `npm start`, scan the QR (the same SIM, or a new one: nothing changes in the API). Run the sidecar and the worker (or `RUN_WORKER_IN_APP=true`, the development default) so the health alerts work. pm2 or systemd can be added when there is a production server.
 
 ### Sessions and account
 
@@ -197,7 +246,7 @@ Every successful sign-in returns a **TokenPair**:
 | `POST /auth/logout-all` | Ends all sessions of the user. |
 | `POST /auth/password/change {current_password, new_password}` | Phone accounts only. Ends all other sessions and returns a new TokenPair; store it. A wrong current password is `401 CURRENT_PASSWORD_INCORRECT`. |
 | `GET /users/me`, `PATCH /users/me {name?, email?}` | |
-| `POST /users/me/phone {phone, current_password?}` | Phone accounts must send `current_password`. |
+| `POST /users/me/phone {phone, phone_verification_token, current_password?}` | Phone accounts must send `current_password`. The new phone must be verified first (`POST /users/me/phone/otp/request`, then `/auth/phone-otp/verify`). |
 | `DELETE /users/me {current_password?}` | Phone accounts must send `current_password`. Accounts with orders are anonymised instead of deleted. |
 | `GET /governorates` | Public fixed list of the 14 `{code, name}` Syrian governorates. |
 | `/users/me/addresses` | `GET`, `POST`, `PATCH /{id}`, `DELETE /{id}`, `POST /{id}/default` (writes are retried after a database deadlock; a persistent one is `503 SERVICE_BUSY`, see *Load protection*). Shape: `{label?, governorate, area?, details, latitude?, longitude?, notes?, is_default}`. `details` is 10–500 characters; coordinates must be supplied together and lie within Syria. The first address is the default; maximum 10. |

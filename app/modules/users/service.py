@@ -20,6 +20,8 @@ from app.modules.users.schemas import (
 )
 from app.shared.db_retry import retry_on_deadlock
 from app.shared.exceptions import Conflict, ErrorCode, NotFound, Unauthorized, ValidationFailed
+from app.modules.phone_verification.enums import OtpPurpose
+from app.modules.phone_verification.service import require_verified_phone
 from app.shared.utils.phone import normalize_phone
 
 logger = logging.getLogger(__name__)
@@ -59,7 +61,11 @@ class UserService:
             return user
         if await users_repo.phone_taken(self.session, phone, exclude_user_id=user.id):
             raise Conflict(ErrorCode.PHONE_TAKEN)
+        await require_verified_phone(
+            self.session, data.phone_verification_token, phone, OtpPurpose.change_phone, user_id=user.id
+        )
         user.phone = phone
+        user.phone_verified_at = clock.utcnow()
         await flush_user_changes(self.session)
         await self.session.commit()
         return user
@@ -77,6 +83,7 @@ class UserService:
 
         user.name = DELETED_USER_NAME
         user.phone = f"deleted-{user_id}"
+        user.phone_verified_at = None
         user.email = None
         user.google_sub = None
         user.password_hash = None

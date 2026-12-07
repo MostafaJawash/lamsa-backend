@@ -21,6 +21,10 @@ from app.shared.enums import LinkType
 S = NotificationSettings()
 
 
+# The log OTP backend is refused in production: production-like settings need a real channel.
+PROD_OTP = {"OTP_BACKEND": "whatsapp", "OTP_WHATSAPP_TOKEN": "t" * 16}
+
+
 def make_settings(**values: Any) -> Settings:
     """A Settings built from these values and the test environment only (never a .env file)."""
     return Settings(_env_file=None, **values)  # type: ignore[call-arg]
@@ -220,8 +224,8 @@ def test_firebase_backend_needs_credentials(tmp_path: Path) -> None:
 
 def test_worker_in_app_defaults_to_development_only() -> None:
     assert make_settings(APP_ENV="development", RUN_WORKER_IN_APP=None).run_worker_in_app is True
-    assert make_settings(APP_ENV="production", RUN_WORKER_IN_APP=None).run_worker_in_app is False
-    assert make_settings(APP_ENV="production", RUN_WORKER_IN_APP=True).run_worker_in_app is True
+    assert make_settings(APP_ENV="production", **PROD_OTP, RUN_WORKER_IN_APP=None).run_worker_in_app is False
+    assert make_settings(APP_ENV="production", **PROD_OTP, RUN_WORKER_IN_APP=True).run_worker_in_app is True
 
 
 def test_only_the_token_deprecation_is_silenced() -> None:

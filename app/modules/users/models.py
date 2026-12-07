@@ -23,8 +23,9 @@ class User(IdMixin, TimestampMixin, Base):
     """A customer or admin.
 
     A row is created only once the user has a phone number: Google sign-in users
-    complete their profile (name + phone) first, so phone stays NOT NULL. The phone is not
-    verified (no SMS); one account per phone, conflicts are resolved by store support.
+    complete their profile (name + phone) first, so phone stays NOT NULL. The phone is verified
+    by an OTP before any account or phone change (app/modules/phone_verification); phone_verified_at
+    records when. One account per phone.
 
     Account kinds (enforced by the service layer, not the database):
     - auth_provider "phone": has password_hash, google_sub is NULL. Logs in with phone + password.
@@ -43,6 +44,7 @@ class User(IdMixin, TimestampMixin, Base):
     )
     name: Mapped[str] = mapped_column(String(100))
     phone: Mapped[str] = mapped_column(String(20), unique=True)  # E.164, e.g. +963933123456
+    phone_verified_at: Mapped[datetime | None] = mapped_column(DateTime)
     email: Mapped[str | None] = mapped_column(String(255))
     auth_provider: Mapped[AuthProvider] = mapped_column(str_enum(AuthProvider))
     role: Mapped[UserRole] = mapped_column(

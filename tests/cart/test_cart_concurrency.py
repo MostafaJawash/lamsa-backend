@@ -33,6 +33,7 @@ CLEANUP = [
     "DELETE FROM delivery_methods",
     "DELETE FROM users",
     "DELETE FROM login_attempts",
+    "DELETE FROM phone_otp_challenges",
 ]
 
 

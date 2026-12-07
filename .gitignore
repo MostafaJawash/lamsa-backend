@@ -6,6 +6,7 @@ __pycache__/
 .vscode/
 .idea/
 media/
+backups/
 
 # Firebase service account and other credentials: never commit
 secrets/
@@ -14,3 +15,8 @@ secrets/
 media-load/
 .venv-load/
 loadtest/results/
+
+# WhatsApp sidecar: dependencies, the saved WhatsApp login (a secret) and its settings
+sidecar/whatsapp/node_modules/
+sidecar/whatsapp/auth/
+sidecar/whatsapp/.env

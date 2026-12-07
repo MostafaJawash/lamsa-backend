@@ -41,6 +41,8 @@ from app.shared.exceptions import (
     Unauthorized,
     ValidationFailed,
 )
+from app.modules.phone_verification.enums import OtpPurpose
+from app.modules.phone_verification.service import require_verified_phone
 from app.shared.utils.phone import normalize_phone
 
 logger = logging.getLogger(__name__)
@@ -141,11 +143,13 @@ class AuthService:
         security.validate_password(data.password, phone)
         if await users_repo.phone_taken(self.session, phone):
             raise Conflict(ErrorCode.PHONE_TAKEN)
+        await require_verified_phone(self.session, data.phone_verification_token, phone, OtpPurpose.register)
 
         now = clock.utcnow()
         user = User(
             name=data.name,
             phone=phone,
+            phone_verified_at=now,
             auth_provider=AuthProvider.phone,
             password_hash=await hash_password_async(data.password, release=self.session),
             last_login_at=now,
@@ -308,11 +312,13 @@ class AuthService:
         phone = normalize_phone(data.phone)
         if await users_repo.phone_taken(self.session, phone):
             raise Conflict(ErrorCode.PHONE_TAKEN)
+        await require_verified_phone(self.session, data.phone_verification_token, phone, OtpPurpose.google_signup)
 
         now = clock.utcnow()
         user = User(
             name=data.name,
             phone=phone,
+            phone_verified_at=now,
             email=claims.email,
             auth_provider=AuthProvider.google,
             google_sub=claims.google_sub,

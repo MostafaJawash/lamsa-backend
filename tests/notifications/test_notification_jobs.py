@@ -252,4 +252,5 @@ def test_worker_entry_point_imports() -> None:
 
     assert callable(entry.main)
     assert [(j.name, j.every_seconds) for j in default_jobs()] == [
-        ("dispatch", 30), ("recover_stuck", 300), ("cart_reminders", 900), ("cleanup", 86400)]
+        ("dispatch", 30), ("recover_stuck", 300), ("cart_reminders", 900), ("cleanup", 86400),
+        ("otp_channel", 60), ("otp_cleanup", 21600)]

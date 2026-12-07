@@ -6,7 +6,7 @@ from httpx import AsyncClient
 from app.core import security
 from app.integrations.google.auth import GoogleIdentity
 from app.modules.auth.service import MAX_FAILED_PER_PHONE
-from conftest import PASSWORD, bearer, error_code, login, phone, register
+from conftest import PASSWORD, bearer, error_code, login, phone, register, verification_token
 
 pytestmark = pytest.mark.anyio
 
@@ -19,9 +19,14 @@ async def start(client: AsyncClient, token: str = "tok") -> dict:
     return response.json()
 
 
-async def complete(client: AsyncClient, signup_token: str, n: int, name: str = "ليلى") -> object:
+async def complete(
+    client: AsyncClient, signup_token: str, n: int, name: str = "ليلى", *, verified: bool = True
+) -> object:
+    """verified=False: no phone token (for tests that fail before the phone is looked at)."""
+    token = await verification_token(client, phone(n), signup_token=signup_token) if verified else None
     return await client.post(
-        "/api/v1/auth/google/complete", json={"signup_token": signup_token, "name": name, "phone": phone(n)}
+        "/api/v1/auth/google/complete",
+        json={"signup_token": signup_token, "name": name, "phone": phone(n), "phone_verification_token": token},
     )
 
 
@@ -65,7 +70,7 @@ async def test_invalid_google_token(client: AsyncClient, google: dict) -> None:
 
 async def test_expired_signup_token(client: AsyncClient) -> None:
     expired = security.create_signup_token("sub-x", "x@example.com", "X", lifetime=timedelta(seconds=-5))
-    response = await complete(client, expired, 42)
+    response = await complete(client, expired, 42, verified=False)
     assert response.status_code == 401
     assert error_code(response) == "TOKEN_EXPIRED"
 
@@ -85,14 +90,14 @@ async def test_phone_taken_on_complete(client: AsyncClient, google: dict) -> Non
     await register(client, 45)
     google["tok"] = IDENTITY
     first = await start(client)
-    response = await complete(client, first["signup_token"], 45)
+    response = await complete(client, first["signup_token"], 45, verified=False)
     assert response.status_code == 409
     assert error_code(response) == "PHONE_TAKEN"
 
 
 async def test_access_token_rejected_as_signup_token(client: AsyncClient) -> None:
     data = await register(client, 46)
-    response = await complete(client, data["access_token"], 47)
+    response = await complete(client, data["access_token"], 47, verified=False)
     assert response.status_code == 401
     assert error_code(response) == "TOKEN_INVALID"
 
@@ -279,7 +284,7 @@ async def test_expired_or_wrong_type_link_token(client: AsyncClient, google: dic
 
     google["tok"] = IDENTITY
     link_token = (await start(client))["link_token"]
-    assert error_code(await complete(client, link_token, 71)) == "TOKEN_INVALID"  # not a signup token
+    assert error_code(await complete(client, link_token, 71, verified=False)) == "TOKEN_INVALID"  # not a signup token
     me = await client.get("/api/v1/users/me", headers=bearer(link_token))
     assert error_code(me) == "TOKEN_INVALID"
 

@@ -36,6 +36,16 @@ class ErrorCode(StrEnum):
     CURRENT_PASSWORD_REQUIRED = "CURRENT_PASSWORD_REQUIRED"
     CURRENT_PASSWORD_INCORRECT = "CURRENT_PASSWORD_INCORRECT"
 
+    # Phone verification (OTP)
+    PHONE_NOT_VERIFIED = "PHONE_NOT_VERIFIED"
+    SAME_PHONE = "SAME_PHONE"
+    OTP_INVALID = "OTP_INVALID"
+    OTP_EXPIRED = "OTP_EXPIRED"
+    OTP_TOO_MANY_ATTEMPTS = "OTP_TOO_MANY_ATTEMPTS"
+    OTP_RESEND_TOO_SOON = "OTP_RESEND_TOO_SOON"
+    OTP_UNAVAILABLE = "OTP_UNAVAILABLE"
+    PHONE_NOT_ON_WHATSAPP = "PHONE_NOT_ON_WHATSAPP"
+
     # Addresses
     ADDRESS_NOT_FOUND = "ADDRESS_NOT_FOUND"
     ADDRESS_LIMIT_REACHED = "ADDRESS_LIMIT_REACHED"
@@ -223,6 +233,14 @@ MESSAGES.update(
         ErrorCode.BUNDLE_CURRENCY_MISMATCH: "يجب أن تكون جميع منتجات الحزمة بالعملة نفسها.",
         ErrorCode.UNSUPPORTED_CURRENCY: "العملة المحددة غير مدعومة.",
         ErrorCode.DELIVERY_METHOD_NOT_AVAILABLE: "طريقة التوصيل غير متاحة لهذه المحافظة.",
+        ErrorCode.PHONE_NOT_VERIFIED: "يجب توثيق رقم الهاتف أولًا برمز التحقق.",
+        ErrorCode.SAME_PHONE: "هذا هو رقم هاتفك الحالي.",
+        ErrorCode.OTP_INVALID: "رمز التحقق غير صحيح.",
+        ErrorCode.OTP_EXPIRED: "انتهت صلاحية رمز التحقق. اطلب رمزًا جديدًا.",
+        ErrorCode.OTP_TOO_MANY_ATTEMPTS: "محاولات خاطئة كثيرة. اطلب رمزًا جديدًا.",
+        ErrorCode.OTP_RESEND_TOO_SOON: "انتظر قليلًا قبل طلب رمز جديد.",
+        ErrorCode.OTP_UNAVAILABLE: "خدمة إرسال رمز التحقق متوقفة مؤقتًا. حاول مرة أخرى لاحقًا.",
+        ErrorCode.PHONE_NOT_ON_WHATSAPP: "هذا الرقم غير مسجل على واتساب، ولا يمكن إرسال رمز التحقق إليه.",
     }
 )
 

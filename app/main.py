@@ -15,6 +15,7 @@ from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware, instrument_engine
 from app.db.session import engine
+from app.integrations.otp import close_otp_sender
 from app.integrations.storage import get_storage
 from app.integrations.telegram import handlers as telegram_handlers
 from app.integrations.telegram.client import get_notifier
@@ -43,6 +44,7 @@ async def lifespan(app: FastAPI):
         )
     logger.info("Client IP: %s", client_ip_policy())
     logger.info("Telegram notifications: %s", "enabled" if settings.telegram_enabled else "disabled")
+    logger.info("Phone verification (OTP) channel: %s", settings.OTP_BACKEND)
     # Connect the cache (best effort) and bump the catalog version: a fresh deploy never serves
     # entries written by the previous code.
     if not await _database_ok():
@@ -61,6 +63,7 @@ async def lifespan(app: FastAPI):
         await worker_task
     await stop_realtime()
     await get_notifier().close()
+    await close_otp_sender()
     await stop_cache()
     await engine.dispose()
 

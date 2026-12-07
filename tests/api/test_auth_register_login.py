@@ -18,6 +18,7 @@ from conftest import (
     login,
     phone,
     register,
+    verification_token,
 )
 
 pytestmark = pytest.mark.anyio
@@ -70,15 +71,20 @@ async def test_register_phone_taken(client: AsyncClient) -> None:
     ["0933123402", "0933 123 402", "+963 933 123 402", "00963 933 123 402", "+963-933-123-402"],
 )
 async def test_register_normalizes_phone_formats(client: AsyncClient, raw: str) -> None:
-    response = await client.post("/api/v1/auth/register", json={"name": "A", "phone": raw, "password": PASSWORD})
+    token = await verification_token(client, raw)
+    response = await client.post(
+        "/api/v1/auth/register",
+        json={"name": "A", "phone": raw, "password": PASSWORD, "phone_verification_token": token},
+    )
     assert response.status_code == 201, response.text
     assert response.json()["user"]["phone"] == phone(2)
 
 
 async def test_register_accepts_an_international_foreign_number(client: AsyncClient) -> None:
+    token = await verification_token(client, "+49 151 23456789")
     response = await client.post(
         "/api/v1/auth/register",
-        json={"name": "Abroad", "phone": "+49 151 23456789", "password": PASSWORD},
+        json={"name": "Abroad", "phone": "+49 151 23456789", "password": PASSWORD, "phone_verification_token": token},
     )
     assert response.status_code == 201, response.text
     assert response.json()["user"]["phone"] == "+4915123456789"
@@ -111,16 +117,19 @@ async def test_register_rejects_weak_passwords(client: AsyncClient, password: st
 
 
 async def test_register_race_on_unique_phone_maps_to_conflict(
-    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch, frozen_clock: FakeClock
 ) -> None:
     await register(client, 4)
+    frozen_clock.advance(minutes=2)  # past the resend cooldown for this phone
 
     async def never_taken(*args: object, **kwargs: object) -> bool:
         return False  # simulate the pre-check losing a race
 
     monkeypatch.setattr("app.modules.users.repository.phone_taken", never_taken)
+    token = await verification_token(client, phone(4))  # the code request's own check is patched too
     response = await client.post(
-        "/api/v1/auth/register", json={"name": "B", "phone": phone(4), "password": PASSWORD}
+        "/api/v1/auth/register",
+        json={"name": "B", "phone": phone(4), "password": PASSWORD, "phone_verification_token": token},
     )
     assert response.status_code == 409
     assert error_code(response) == "PHONE_TAKEN"
@@ -171,7 +180,11 @@ async def test_login_errors_are_identical(client: AsyncClient, google: dict, db_
     google["g"] = GoogleIdentity(sub="g-sub-7", email="g@example.com", name="G")
     signup = (await client.post("/api/v1/auth/google", json={"id_token": "g"})).json()["signup_token"]
     done = await client.post(
-        "/api/v1/auth/google/complete", json={"signup_token": signup, "name": "G", "phone": phone(8)}
+        "/api/v1/auth/google/complete",
+        json={
+            "signup_token": signup, "name": "G", "phone": phone(8),
+            "phone_verification_token": await verification_token(client, phone(8), signup_token=signup),
+        },
     )
     assert done.status_code == 201
 

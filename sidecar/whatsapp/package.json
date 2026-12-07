@@ -1,0 +1,20 @@
+{
+  "name": "lamsa-whatsapp-sidecar",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local WhatsApp sender for Lamsa OTP codes (unofficial, Baileys). Not exposed to the internet.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.9"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/server.js",
+    "test": "node --test \"test/*.test.js\"",
+    "reset-session": "node src/reset-session.js"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "^7.1.1",
+    "pino": "^10.4.0",
+    "qrcode-terminal": "^0.12.0"
+  }
+}

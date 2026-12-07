@@ -9,7 +9,7 @@ from app.integrations.google.auth import GoogleIdentity
 from app.modules.auth.models import RefreshToken
 from app.modules.orders.models import Order
 from app.modules.users.models import User, UserAddress, UserDevice
-from conftest import PASSWORD, bearer, error_code, phone, register
+from conftest import PASSWORD, FakeClock, bearer, error_code, phone, register, verification_token
 
 pytestmark = pytest.mark.anyio
 
@@ -18,7 +18,11 @@ async def google_user(client: AsyncClient, google: dict, n: int) -> dict:
     google[f"g{n}"] = GoogleIdentity(sub=f"g-sub-{n}", email=f"g{n}@example.com", name="G")
     signup = (await client.post("/api/v1/auth/google", json={"id_token": f"g{n}"})).json()["signup_token"]
     response = await client.post(
-        "/api/v1/auth/google/complete", json={"signup_token": signup, "name": "G", "phone": phone(n)}
+        "/api/v1/auth/google/complete",
+        json={
+            "signup_token": signup, "name": "G", "phone": phone(n),
+            "phone_verification_token": await verification_token(client, phone(n), signup_token=signup),
+        },
     )
     assert response.status_code == 201
     data: dict = response.json()
@@ -65,12 +69,22 @@ async def test_phone_account_changes_phone_with_password(client: AsyncClient) ->
     assert wrong.status_code == 401 and error_code(wrong) == "INVALID_CREDENTIALS"
 
     ok = await client.post(
-        "/api/v1/users/me/phone", json={"phone": "0933 123 499", "current_password": PASSWORD}, headers=headers
+        "/api/v1/users/me/phone",
+        json={
+            "phone": "0933 123 499", "current_password": PASSWORD,
+            "phone_verification_token": await verification_token(client, "0933 123 499", change_for=headers),
+        },
+        headers=headers,
     )
     assert ok.status_code == 200 and ok.json()["phone"] == "+963933123499"
 
     unchanged = await client.post(
-        "/api/v1/users/me/phone", json={"phone": phone(73), "current_password": PASSWORD}, headers=headers
+        "/api/v1/users/me/phone",
+        json={
+            "phone": phone(73), "current_password": PASSWORD,
+            "phone_verification_token": await verification_token(client, phone(73), change_for=headers),
+        },
+        headers=headers,
     )
     assert unchanged.status_code == 200 and unchanged.json()["phone"] == phone(73)
 
@@ -88,8 +102,11 @@ async def test_phone_change_taken(client: AsyncClient) -> None:
 
 async def test_google_account_changes_phone_without_password(client: AsyncClient, google: dict) -> None:
     data = await google_user(client, google, 76)
+    headers = bearer(data["access_token"])
     response = await client.post(
-        "/api/v1/users/me/phone", json={"phone": phone(77)}, headers=bearer(data["access_token"])
+        "/api/v1/users/me/phone",
+        json={"phone": phone(77), "phone_verification_token": await verification_token(client, phone(77), change_for=headers)},
+        headers=headers,
     )
     assert response.status_code == 200 and response.json()["phone"] == phone(77)
 
@@ -125,7 +142,9 @@ async def test_delete_account_without_orders(client: AsyncClient, db_session: As
     assert after.status_code == 401 and error_code(after) == "USER_NOT_FOUND"
 
 
-async def test_delete_account_with_orders_is_anonymised(client: AsyncClient, db_session: AsyncSession) -> None:
+async def test_delete_account_with_orders_is_anonymised(
+    client: AsyncClient, db_session: AsyncSession, frozen_clock: FakeClock
+) -> None:
     data = await register(client, 79)
     headers = bearer(data["access_token"])
     user_id = data["user"]["id"]
@@ -159,8 +178,13 @@ async def test_delete_account_with_orders_is_anonymised(client: AsyncClient, db_
     assert await count(db_session, Order, user_id) == 1
 
     # The phone is free again for a new account.
+    frozen_clock.advance(minutes=2)  # past the resend cooldown of the code that made the old account
     assert (await client.post(
-        "/api/v1/auth/register", json={"name": "New", "phone": phone(79), "password": PASSWORD}
+        "/api/v1/auth/register",
+        json={
+            "name": "New", "phone": phone(79), "password": PASSWORD,
+            "phone_verification_token": await verification_token(client, phone(79)),
+        },
     )).status_code == 201
 
 

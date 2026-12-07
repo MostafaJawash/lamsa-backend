@@ -38,6 +38,7 @@ CLEANUP = [
     "DELETE FROM brands",
     "DELETE FROM users",
     "DELETE FROM login_attempts",
+    "DELETE FROM phone_otp_challenges",
     "DELETE FROM store_settings WHERE `key` = 'catalog_hide_out_of_stock'",
 ]
 

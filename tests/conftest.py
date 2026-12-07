@@ -64,6 +64,11 @@ TEST_SETTINGS = {
     "TRUSTED_PROXY_IPS": "",
     "STORAGE_BACKEND": "local",
     "PUSH_BACKEND": "log",  # never Firebase
+    "OTP_BACKEND": "log",  # never the WhatsApp sidecar; tests install a fake sender (otp fixture)
+    "OTP_WHATSAPP_TOKEN": "",
+    # Many tests create users from one IP: only the OTP tests lower these (monkeypatch).
+    "OTP_MAX_SENDS_PER_IP_PER_HOUR": "100000",
+    "OTP_GLOBAL_MAX_SENDS_PER_HOUR": "100000",
     "RUN_WORKER_IN_APP": "false",
     "CACHE_ENABLED": "true",  # tests install an in-memory cache (memory_cache fixture)
     "CACHE_URL": "redis://127.0.0.1:6379/15",  # only the real-Valkey integration tests use it
@@ -87,6 +92,7 @@ from app.db.session import CONNECT_ARGS, get_db  # noqa: E402
 from app.integrations.google import auth as google_auth  # noqa: E402
 from app.integrations.firebase import push  # noqa: E402
 from app.integrations.firebase.push import PushMessage, PushResult  # noqa: E402
+from app.integrations import otp as otp_channel  # noqa: E402
 from app.integrations.google.auth import GoogleIdentity  # noqa: E402
 from app.modules.notifications import runtime as notification_runtime  # noqa: E402
 from app.modules.realtime.backend import MemoryRealtimeBackend  # noqa: E402
@@ -99,6 +105,7 @@ from app.shared.exceptions import ErrorCode, Unauthorized  # noqa: E402
 assert settings.DB_NAME == TEST_DB and settings.DB_NAME.endswith("_test"), "tests must use the test database"
 assert settings.model_config.get("env_file") is None, "tests must never read a .env file"
 assert settings.PUSH_BACKEND == "log" and settings.FIREBASE_CREDENTIALS_PATH is None, "tests must never use Firebase"
+assert settings.OTP_BACKEND == "log" and settings.OTP_WHATSAPP_TOKEN is None, "tests must never reach WhatsApp"
 
 DEFAULT_IP = "10.0.0.1"
 PASSWORD = "Secret-pass1"
@@ -202,6 +209,42 @@ class FakePushSender:
             code = queue.pop(0) if queue else push.OK
             results.append(PushResult(m.token, code, None if code == push.OK else f"fake {code}"))
         return results
+
+
+class FakeOtpSender:
+    """Captures OTP messages. `results` = outcomes for successive sends (default OK);
+    `healthy` / `state` drive health()."""
+
+    name = "fake"
+
+    def __init__(self) -> None:
+        self.sent: list[otp_channel.OtpMessage] = []
+        self.results: list[otp_channel.SendResult] = []
+        self.healthy = True
+        self.state = "connected"
+
+    async def send(self, message: otp_channel.OtpMessage) -> otp_channel.SendResult:
+        self.sent.append(message)
+        return self.results.pop(0) if self.results else otp_channel.SendResult(otp_channel.OK)
+
+    async def health(self) -> otp_channel.ChannelHealth:
+        return otp_channel.ChannelHealth(self.healthy, self.state)
+
+    async def close(self) -> None:
+        return None
+
+    def code_for(self, phone_number: str) -> str:
+        """The code of the latest message sent to this phone."""
+        return next(m.code for m in reversed(self.sent) if m.phone == phone_number)
+
+
+@pytest.fixture(autouse=True)
+def otp() -> Iterator[FakeOtpSender]:
+    """No test ever sends a real OTP; the fake keeps what would have been sent."""
+    sender = FakeOtpSender()
+    otp_channel.set_otp_sender(sender)
+    yield sender
+    otp_channel.set_otp_sender(None)
 
 
 @pytest.fixture(autouse=True)
@@ -321,11 +364,43 @@ def bearer(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
+async def verification_token(
+    client: AsyncClient,
+    phone_number: str,
+    *,
+    signup_token: str | None = None,
+    change_for: dict[str, str] | None = None,
+) -> str:
+    """Run the real OTP flow (request, read the code the fake channel got, verify) and return the
+    phone_verification_token. `change_for` = auth headers of a user changing their phone."""
+    if change_for is not None:
+        requested = await client.post(
+            "/api/v1/users/me/phone/otp/request", json={"phone": phone_number}, headers=change_for
+        )
+    else:
+        body: dict[str, Any] = {"phone": phone_number}
+        if signup_token is not None:
+            body["signup_token"] = signup_token
+        requested = await client.post("/api/v1/auth/phone-otp/request", json=body)
+    assert requested.status_code == 202, requested.text
+    code = otp_channel.get_otp_sender().sent[-1].code  # type: ignore[attr-defined]
+    verified = await client.post(
+        "/api/v1/auth/phone-otp/verify", json={"challenge_id": requested.json()["challenge_id"], "code": code}
+    )
+    assert verified.status_code == 200, verified.text
+    token: str = verified.json()["verification_token"]
+    return token
+
+
 async def register(
     client: AsyncClient, n: int = 1, password: str = PASSWORD, name: str = "Test User"
 ) -> dict[str, Any]:
     response = await client.post(
-        "/api/v1/auth/register", json={"name": name, "phone": phone(n), "password": password}
+        "/api/v1/auth/register",
+        json={
+            "name": name, "phone": phone(n), "password": password,
+            "phone_verification_token": await verification_token(client, phone(n)),
+        },
     )
     assert response.status_code == 201, response.text
     data: dict[str, Any] = response.json()

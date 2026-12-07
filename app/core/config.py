@@ -9,6 +9,7 @@ from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 MIN_JWT_SECRET_BYTES = 32
+MIN_OTP_TOKEN_CHARS = 16
 
 CommaList = Annotated[list[str], NoDecode]
 
@@ -109,6 +110,27 @@ class Settings(BaseSettings):
     TELEGRAM_TOPIC_ID_ALERTS: int | None = None
     TELEGRAM_TIMEOUT_SECONDS: float = Field(default=3.0, gt=0)
 
+    # Phone verification (OTP). Always required for a new account and for a phone change; there is
+    # no switch to turn it off. The channel is swappable: log (development, tests) | whatsapp (the
+    # Node sidecar in sidecar/whatsapp). A future SMS provider is one more backend value.
+    OTP_BACKEND: str = "log"
+    OTP_CODE_LENGTH: int = Field(default=6, ge=4, le=8)
+    OTP_TTL_SECONDS: int = Field(default=300, ge=30)  # life of a code
+    OTP_MAX_ATTEMPTS: int = Field(default=5, ge=1)  # wrong guesses before a code is dead
+    OTP_RESEND_COOLDOWN_SECONDS: int = Field(default=60, ge=0)  # per phone, between two sends
+    OTP_MAX_SENDS_PER_PHONE_PER_HOUR: int = Field(default=5, ge=1)
+    OTP_MAX_SENDS_PER_PHONE_PER_DAY: int = Field(default=10, ge=1)
+    # Mobile networks often share one IP (CGNAT), so this is deliberately looser than the phone limit.
+    OTP_MAX_SENDS_PER_IP_PER_HOUR: int = Field(default=20, ge=1)
+    # Hard cap over everything: protects the sending WhatsApp number from a flood of requests.
+    OTP_GLOBAL_MAX_SENDS_PER_HOUR: int = Field(default=100, ge=1)
+    # Wrong guesses over all codes of one phone, so asking for a new code does not reset the budget.
+    OTP_MAX_FAILED_VERIFICATIONS_PER_PHONE_PER_HOUR: int = Field(default=10, ge=1)
+    OTP_VERIFIED_TOKEN_MINUTES: int = Field(default=10, ge=1)
+    OTP_WHATSAPP_URL: str = "http://127.0.0.1:3100"
+    OTP_WHATSAPP_TOKEN: str | None = None  # shared secret with the sidecar
+    OTP_WHATSAPP_TIMEOUT_SECONDS: float = Field(default=8.0, gt=0)
+
     @field_validator("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "TELEGRAM_TOPIC_ID_ORDERS", "TELEGRAM_TOPIC_ID_ALERTS", mode="before")
     @classmethod
     def _blank_is_unset(cls, value: Any) -> Any:
@@ -174,6 +196,24 @@ class Settings(BaseSettings):
             path = self.FIREBASE_CREDENTIALS_PATH
             if path is None or not path.is_file() or not os.access(path, os.R_OK):
                 raise ValueError("PUSH_BACKEND=firebase needs a readable FIREBASE_CREDENTIALS_PATH (service account JSON)")
+        return self
+
+    @field_validator("OTP_WHATSAPP_TOKEN", mode="before")
+    @classmethod
+    def _otp_token_blank_is_unset(cls, value: Any) -> Any:
+        return None if isinstance(value, str) and not value.strip() else value
+
+    @model_validator(mode="after")
+    def _otp_backend(self) -> "Settings":
+        if self.OTP_BACKEND not in ("log", "whatsapp"):
+            raise ValueError("OTP_BACKEND must be 'log' or 'whatsapp'")
+        if self.OTP_BACKEND == "log" and self.APP_ENV == "production":
+            raise ValueError("OTP_BACKEND=log only logs the codes; it is not allowed when APP_ENV=production")
+        if self.OTP_BACKEND == "whatsapp":
+            if not self.OTP_WHATSAPP_TOKEN or len(self.OTP_WHATSAPP_TOKEN) < MIN_OTP_TOKEN_CHARS:
+                raise ValueError(f"OTP_BACKEND=whatsapp needs OTP_WHATSAPP_TOKEN (at least {MIN_OTP_TOKEN_CHARS} characters)")
+            if not self.OTP_WHATSAPP_URL.startswith(("http://", "https://")):
+                raise ValueError("OTP_WHATSAPP_URL must start with http:// or https://")
         return self
 
     @property

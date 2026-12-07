@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.modules.notifications import dispatcher, jobs
+from app.modules.phone_verification import jobs as otp_jobs
 
 logger = logging.getLogger("app.worker")
 
@@ -34,6 +35,8 @@ def default_jobs() -> list[Job]:
         Job("recover_stuck", 5 * 60, dispatcher.recover_stuck),
         Job("cart_reminders", 15 * 60, jobs.cart_reminders),
         Job("cleanup", 24 * 60 * 60, jobs.cleanup),
+        Job("otp_channel", 60, otp_jobs.check_channel),
+        Job("otp_cleanup", 6 * 60 * 60, otp_jobs.cleanup),
     ]
 
 

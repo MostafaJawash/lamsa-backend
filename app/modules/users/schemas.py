@@ -2,7 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, EmailStr, StringConstraints, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints, field_validator
 
 from app.modules.users.enums import AuthProvider, DevicePlatform, UserRole
 from app.shared.governorates import is_governorate
@@ -58,6 +58,8 @@ class UserUpdate(BaseModel):
 class PhoneChange(BaseModel):
     phone: PhoneInput
     current_password: Password | None = None
+    # From /auth/phone-otp/verify for the NEW phone (code requested at /users/me/phone/otp/request).
+    phone_verification_token: str | None = Field(default=None, max_length=4096)
 
 
 class AccountDelete(BaseModel):

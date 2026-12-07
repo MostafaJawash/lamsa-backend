@@ -27,6 +27,8 @@ ALERT_CONDITIONS = (
     "a worker job failing 3 runs in a row (app/workers/runner.py)",
     "database unreachable at startup or in /health (app/main.py)",
     "an order event handler failing after the order was committed (app/shared/events)",
+    "the OTP channel failing to send, or reported down by the 60 s health check (app/modules/phone_verification)",
+    "the OTP global send cap being reached, a sign of abuse (app/modules/phone_verification/service.py)",
 )
 
 ALERT_WINDOW_S = 300.0  # identical alerts inside this window collapse into one message + a counter
