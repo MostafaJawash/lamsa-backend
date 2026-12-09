@@ -124,6 +124,7 @@ class DeliveryQuote(BaseModel):
     amount_to_free_shipping: MoneyOut | None
     requires_address: bool
     fee_paid_to_carrier: bool
+    carrier_name: str | None = None
     totals: list["CurrencyAmount"]
 
 

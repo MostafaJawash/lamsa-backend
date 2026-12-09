@@ -29,6 +29,8 @@ class DeliveryMethod(IdMixin, TimestampMixin, Base):
     fee_paid_to_carrier: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("0")
     )
+    # Shown to customers of carrier-paid methods ("shipped via <carrier_name>").
+    carrier_name: Mapped[str | None] = mapped_column(String(100))
     requires_address: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("1"))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("1"))
     sort_order: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))

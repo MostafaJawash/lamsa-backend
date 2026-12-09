@@ -284,7 +284,7 @@ def delivery_quote(method: DeliveryMethod, subtotals: dict[Currency, Decimal]) -
         code=method.code, name=method.name, description=method.description,
         currency=currency, fee=fee, is_free=fee == 0,
         free_from=method.free_from, amount_to_free_shipping=to_free, requires_address=method.requires_address,
-        fee_paid_to_carrier=method.fee_paid_to_carrier,
+        fee_paid_to_carrier=method.fee_paid_to_carrier, carrier_name=method.carrier_name,
         totals=currency_amounts(totals_with_fee(subtotals, currency, fee)),
     )
 

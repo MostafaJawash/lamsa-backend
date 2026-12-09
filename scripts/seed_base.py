@@ -104,7 +104,7 @@ DELIVERY_METHODS: list[dict[str, Any]] = [
     {
         "code": "damascus_courier",
         "name": "التوصيل داخل دمشق",
-        "description": "رسم تجريبي — يجب على الإدارة ضبطه قبل الإطلاق",
+        "description": "توصيل إلى باب المنزل داخل دمشق",
         "fee": Decimal("15000.00"),
         "free_from": None,
         "currency": "SYP",
@@ -124,6 +124,7 @@ DELIVERY_METHODS: list[dict[str, Any]] = [
             "deir_ez_zor", "raqqa", "hasakah", "daraa", "as_suwayda", "quneitra",
         ],
         "fee_paid_to_carrier": True,
+        "carrier_name": "القدموس",
         "requires_address": True,
     },
 ]

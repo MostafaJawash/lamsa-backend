@@ -48,6 +48,10 @@ class Order(IdMixin, TimestampMixin, Base):
     delivery_method_code: Mapped[str] = mapped_column(String(30))
     delivery_method_name: Mapped[str] = mapped_column(String(100))
     delivery_method_currency: Mapped[str] = mapped_column(CHAR(3), default="SYP")
+    delivery_carrier_name: Mapped[str | None] = mapped_column(String(100))
+    # Who receives a carrier-shipped order and where the carrier notifies (NULL: the account owner).
+    recipient_name: Mapped[str | None] = mapped_column(String(100))
+    recipient_phone: Mapped[str | None] = mapped_column(String(20))
     delivery_fee_paid_to_carrier: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("0")
     )

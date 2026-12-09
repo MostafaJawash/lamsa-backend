@@ -110,7 +110,7 @@ async def test_place_mixed_cart_with_snapshots(
     assert (order["payment_method"], order["payment_status"]) == ("cod", "pending")
     assert order["delivery"] == {
         "code": "damascus_courier", "name": "التوصيل داخل دمشق",
-        "currency": "SYP", "fee_paid_to_carrier": False,
+        "currency": "SYP", "fee_paid_to_carrier": False, "carrier_name": None,
     }
     assert order["shipping_address"] == {
         "label": "البيت", "governorate": "damascus", "area": "المزة",

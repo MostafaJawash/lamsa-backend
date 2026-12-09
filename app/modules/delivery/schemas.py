@@ -1,4 +1,6 @@
-from pydantic import BaseModel, ConfigDict, field_validator, model_validator
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, StringConstraints, field_validator, model_validator
 
 from app.shared.enums import Currency
 from app.shared.governorates import GOVERNORATE_CODES
@@ -22,6 +24,7 @@ class AdminDeliveryMethodOut(BaseModel):
     currency: Currency
     allowed_governorates: list[str] | None
     fee_paid_to_carrier: bool
+    carrier_name: str | None
     requires_address: bool
     is_active: bool
     sort_order: int
@@ -37,8 +40,14 @@ class AdminDeliveryMethodUpdate(BaseModel):
     currency: Currency | None = None
     allowed_governorates: list[str] | None = None
     fee_paid_to_carrier: bool | None = None
+    carrier_name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)] | None = None
     is_active: bool | None = None
     sort_order: int | None = None
+
+    @field_validator("carrier_name")
+    @classmethod
+    def _blank_carrier(cls, value: str | None) -> str | None:
+        return value or None
 
     @field_validator("allowed_governorates")
     @classmethod

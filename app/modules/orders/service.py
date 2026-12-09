@@ -39,6 +39,7 @@ from app.modules.orders.schemas import (
     OrderSummaryOut,
     OrderStatusGroup,
     OrderTotalOut,
+    RecipientOut,
     CurrencyStat,
     TimelineStepOut,
     TopProduct,
@@ -53,6 +54,7 @@ from app.shared.events import EventBuffer, OrderCancelled, OrderPlaced, OrderSta
 from app.shared.exceptions import Conflict, ErrorCode, NotFound, ValidationFailed
 from app.shared.money import format_money
 from app.shared.schemas import image_urls
+from app.shared.utils.phone import normalize_phone
 from app.shared.enums import Currency
 
 logger = logging.getLogger(__name__)
@@ -73,6 +75,29 @@ def _blank_to_none(value: str | None) -> str | None:
     if value is None:
         return None
     return value.strip() or None
+
+
+def _recipient(method: Any, data: OrderCreate) -> tuple[str | None, str | None]:
+    """Name and notification phone of a carrier-shipped order; (None, None) for the others.
+
+    Province shipping needs both (the carrier notifies this number); every other method takes
+    none, so a stray value is refused instead of silently dropped.
+    """
+    name = " ".join((data.recipient_name or "").split())
+    phone = (data.recipient_phone or "").strip()
+    if not method.fee_paid_to_carrier:
+        if name:
+            raise field_error("recipient_name", "only carrier-shipped orders take a recipient")
+        if phone:
+            raise field_error("recipient_phone", "only carrier-shipped orders take a recipient")
+        return None, None
+    if not name:
+        raise field_error("recipient_name", "recipient name is required")
+    if len(name.split()) < 2:
+        raise field_error("recipient_name", "enter the recipient's full name (at least two words)")
+    if not phone:
+        raise field_error("recipient_phone", "recipient phone is required")
+    return name, normalize_phone(phone)
 
 
 # ============================================================================ presenting
@@ -118,6 +143,11 @@ def detail_out(
             code=order.delivery_method_code, name=order.delivery_method_name,
             currency=order.delivery_method_currency,
             fee_paid_to_carrier=order.delivery_fee_paid_to_carrier,
+            carrier_name=order.delivery_carrier_name,
+        ),
+        "recipient": (
+            RecipientOut(name=order.recipient_name, phone=order.recipient_phone)
+            if order.recipient_name and order.recipient_phone else None
         ),
         "shipping_address": order.shipping_address, "customer_notes": order.customer_notes,
         "gift_message": order.gift_message, "items": items_out(items, slugs), "totals": totals_out(totals),
@@ -260,6 +290,8 @@ class OrderService:
         elif data.address_id is not None:
             raise field_error("address_id", "pickup orders take no address")
 
+        recipient_name, recipient_phone = _recipient(method, data)
+
         # 5-6. Totals with the cart's own functions, compared with what the customer saw.
         subtotals = {row.currency: row.amount for row in snapshot.cart.subtotals}
         quote = delivery_quote(method, subtotals)
@@ -293,6 +325,8 @@ class OrderService:
             delivery_method_id=method.id, delivery_method_code=method.code, delivery_method_name=method.name,
             delivery_method_currency=method.currency,
             delivery_fee_paid_to_carrier=method.fee_paid_to_carrier,
+            delivery_carrier_name=method.carrier_name if method.fee_paid_to_carrier else None,
+            recipient_name=recipient_name, recipient_phone=recipient_phone,
             payment_method=PaymentMethod.cod, payment_status=PaymentStatus.pending, status=OrderStatus.pending,
             customer_notes=_blank_to_none(data.customer_notes), gift_message=_blank_to_none(data.gift_message),
             idempotency_key=key, created_at=now, updated_at=now,

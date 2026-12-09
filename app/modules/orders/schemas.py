@@ -33,6 +33,9 @@ class OrderCreate(BaseModel):
     customer_notes: Note | None = None
     gift_message: Note | None = None
     expected_totals: dict[Currency, MoneyIn] = Field(min_length=1, max_length=2)
+    # Required for carrier-paid methods (province shipping), refused for the others.
+    recipient_name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)] | None = None
+    recipient_phone: Annotated[str, StringConstraints(strip_whitespace=True, max_length=32)] | None = None
 
 
 class OrderCancel(BaseModel):
@@ -57,6 +60,12 @@ class DeliveryOut(BaseModel):
     name: str
     currency: str
     fee_paid_to_carrier: bool
+    carrier_name: str | None = None
+
+
+class RecipientOut(BaseModel):
+    name: str
+    phone: str
 
 
 class OrderItemOut(BaseModel):
@@ -107,6 +116,9 @@ class OrderDetailOut(BaseModel):
     payment_method: PaymentMethod
     payment_status: PaymentStatus
     delivery: DeliveryOut
+    recipient: RecipientOut | None = Field(
+        default=None, description="Who receives a carrier-shipped order; null for other orders"
+    )
     shipping_address: dict[str, Any] | None
     customer_notes: str | None
     gift_message: str | None
