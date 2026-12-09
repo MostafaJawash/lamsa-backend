@@ -84,6 +84,12 @@ def swatches(variants: Sequence[LoadedVariant], *, in_stock_only: bool = False) 
     return result
 
 
+def default_variant(variants: Sequence[LoadedVariant]) -> LoadedVariant | None:
+    """The variant a quick add buys: the first in-stock active one, else the first active one."""
+    active = sorted((v for v in variants if v.is_active), key=lambda v: (v.sort_order, v.id))
+    return next((v for v in active if v.stock > 0), active[0] if active else None)
+
+
 @dataclass(frozen=True)
 class PriceInfo:
     """THE pricing rule: what the customer pays, the regular price, and the crossed-out price."""
@@ -134,13 +140,17 @@ def build_card(
     row: CardRow, image_key: str | None, variants: Sequence[LoadedVariant], *, in_stock_swatches: bool = False
 ) -> ProductCardOut:
     compare = compare_at(row.type, row.price, row.sale_price, variants)
+    variable = row.type == ProductType.variable
+    chosen = default_variant(variants) if variable else None
     return ProductCardOut(
         id=row.id, slug=row.slug, name=row.name, type=row.type, currency=row.currency,
         brand=row.brand, category=row.category,
         image=image_urls(image_key), price=row.price_from, compare_at_price=compare,
         discount_percent=discount_percent(compare, row.price_from) if compare is not None else None,
         is_new=row.is_new, is_on_sale=row.is_on_sale, in_stock=row.in_stock,
-        swatches=swatches(variants, in_stock_only=in_stock_swatches) if row.type == ProductType.variable else [],
+        swatches=swatches(variants, in_stock_only=in_stock_swatches) if variable else [],
+        has_options=variable and sum(1 for v in variants if v.is_active) > 1,
+        default_variant_id=chosen.id if chosen is not None else None,
     )
 
 

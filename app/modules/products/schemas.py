@@ -64,6 +64,13 @@ class ProductCardOut(BaseModel):
     is_on_sale: bool
     in_stock: bool
     swatches: list[Swatch]
+    has_options: bool = Field(
+        default=False, description="True when the buyer must choose a variant (a variable product with 2+ active variants)"
+    )
+    default_variant_id: int | None = Field(
+        default=None,
+        description="Variable products: the variant a quick add-to-cart buys (first in-stock active variant, else the first); null otherwise",
+    )
     is_favorite: bool = Field(default=False, description="Always false for anonymous users")
 
 

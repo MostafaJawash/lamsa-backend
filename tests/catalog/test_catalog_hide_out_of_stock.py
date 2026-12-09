@@ -121,6 +121,8 @@ async def test_browsing_endpoints_follow_the_setting(
     # Card swatches: only colors in stock (Lipstick's blue has stock 0).
     card = next(p for p in ok(await client.get(f"{PUBLIC}/products"))["items"] if p["id"] == lip)
     assert [s["name"] for s in card["swatches"]] == (["أحمر", "وردي"] if hide else ["أحمر", "أزرق", "وردي"])
+    # Quick add-to-cart: a variable product with several variants needs a choice; a default variant is offered.
+    assert card["has_options"] is True and isinstance(card["default_variant_id"], int)
 
     # Not affected: the product page, ?ids= and related products (always in stock only).
     detail = ok(await client.get(f"{PUBLIC}/products/{shop['simple']['slug']}"))
