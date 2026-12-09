@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import mimetypes
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, status
@@ -96,6 +97,8 @@ app.include_router(api_router, prefix="/api/v1")
 # long cache headers (Cache-Control: public, max-age=31536000, immutable); see README.
 if settings.APP_ENV == "development":
     settings.MEDIA_ROOT.mkdir(parents=True, exist_ok=True)
+    # Windows has no registry entry for .webp: without this the files go out as octet-stream.
+    mimetypes.add_type("image/webp", ".webp")
     app.mount("/media", StaticFiles(directory=settings.MEDIA_ROOT), name="media")
 
 
